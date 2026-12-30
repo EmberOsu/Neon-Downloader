@@ -74,3 +74,10 @@
 
 - **Fehler:** Download als WAV (bzw. WebM) schlug mit `ERROR: Postprocessing: Supported filetypes for thumbnail embedding are: mp3, mkv/mka, ogg/opus/flac, m4a/mp4/m4v/mov` fehl, weil `--embed-thumbnail` für diese Container nicht unterstützt wird.
 - **Fix:** `supportsThumbnailEmbed()` in `src/downloader.js` – `--embed-thumbnail` nur für unterstützte Container (Audio außer WAV, Video nur MP4). Metadaten-Einbettung bleibt für alle Formate aktiv. Regressionstest ergänzt (Tests 10/10).
+
+## Feature 1.0.2 (2026-12-30): GitHub-Updates
+
+- `src/update.js` (Versionsvergleich + Installer-Asset-Auswahl, Unit-Tests 12/12).
+- Main-Process prüft `api.github.com/repos/EmberOsu/Neon-Downloader/releases/latest` beim Start (3 s) und manuell; Download des Setup-Installers mit Fortschritt, stille Installation via `/S` + App-Neustart. Installer-Pfad wird auf `userData/updates` validiert.
+- UI: gelber „Update“-Badge am Einstellungen-Tab + Toast; Updates-Karte in den Einstellungen (aktuelle Version, Prüfen, Herunterladen/Aktualisieren, Fortschrittsbalken).
+- Release v1.0.2 veröffentlicht (182.429.659 Bytes). Hinweis: 1.0.0/1.0.1 haben noch keine Update-Funktion – einmal manuell auf 1.0.2 installieren, danach automatische Updates.
