@@ -15,6 +15,10 @@ contextBridge.exposeInMainWorld('neon', {
   showItem: (p) => ipcRenderer.invoke('shell:show-item', p),
   openExternal: (url) => ipcRenderer.invoke('shell:open-external', url),
 
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
+  downloadUpdate: () => ipcRenderer.invoke('update:download'),
+  installUpdate: (filePath) => ipcRenderer.invoke('update:install', filePath),
+
   toolStatus: () => ipcRenderer.invoke('tools:status'),
   installYtDlp: () => ipcRenderer.invoke('tools:install-ytdlp'),
 
@@ -30,7 +34,7 @@ contextBridge.exposeInMainWorld('neon', {
   clearHistory: () => ipcRenderer.invoke('history:clear'),
 
   on: (channel, listener) => {
-    const allowed = ['download:changed', 'download:progress', 'tools:progress'];
+    const allowed = ['download:changed', 'download:progress', 'tools:progress', 'update:progress', 'update:available'];
     if (!allowed.includes(channel)) return () => {};
     const handler = (_e, data) => listener(data);
     ipcRenderer.on(channel, handler);

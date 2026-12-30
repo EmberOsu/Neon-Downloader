@@ -1,6 +1,6 @@
 {
   "name": "neon-downloader",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Neon Downloader – moderner Electron YouTube-Downloader mit Metadaten und großen Playlists",
   "main": "main.js",
   "author": "NEON AI",
@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test tests/",
-    "check": "node --check main.js && node --check preload.js && node --check src/downloader.js && node --check src/main/engine.js && node --check src/renderer/renderer.js",
+    "check": "node --check main.js && node --check preload.js && node --check src/downloader.js && node --check src/main/engine.js && node --check src/update.js && node --check src/renderer/renderer.js",
     "dist": "electron-builder --win nsis",
     "pack": "electron-builder --win dir",
     "pre-dist": "node scripts/fetch-tools.js",

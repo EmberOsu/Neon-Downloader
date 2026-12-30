@@ -40,6 +40,7 @@ input, select { font-family: inherit; }
 .tab:hover { color: var(--text); background: var(--surface); }
 .tab.active { color: var(--text); background: var(--surface-2); border-color: var(--border); }
 .badge { background: var(--cyan); color: #06202a; border-radius: 999px; padding: 0 6px; font-size: 11px; font-weight: 700; }
+.update-badge { background: var(--amber); color: #2a1c00; padding: 1px 7px; }
 .tool-status { margin-left: auto; display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12.5px; -webkit-app-region: no-drag; cursor: pointer; }
 .tool-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 8px var(--amber); }
 .tool-status.ok .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
@@ -187,6 +188,12 @@ select:focus, input[type="search"]:focus { border-color: var(--cyan); }
 .q-progress-row { display: flex; justify-content: space-between; margin-top: 6px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .q-error { color: var(--red); font-size: 12.5px; margin-top: 8px; word-break: break-word; }
 .q-file { color: var(--faint); font-size: 12px; margin-top: 6px; word-break: break-all; }
+
+/* ---------- Updates ---------- */
+.update-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.update-info { flex: 1; min-width: 220px; }
+.update-info .progress-track { margin-top: 8px; }
+.update-actions { display: flex; gap: 8px; flex: 0 0 auto; }
 
 /* ---------- History / Settings ---------- */
 .view-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }

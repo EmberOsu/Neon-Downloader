@@ -14,6 +14,7 @@ const state = {
   playlistSelected: new Set(), // entry ids
   jobs: [],
   history: [],
+  update: { checked: false, available: false, latestVersion: null, downloadedPath: null, downloading: false, notified: false },
   previewLoading: false,
 };
 
@@ -47,6 +48,7 @@ $$('.tab').forEach(btn => btn.addEventListener('click', () => {
   $$('.tab').forEach(b => b.classList.toggle('active', b === btn));
   $$('.view').forEach(v => v.classList.toggle('active', v.id === `view-${btn.dataset.tab}`));
   if (btn.dataset.tab === 'history') refreshHistory();
+  if (btn.dataset.tab === 'settings' && !state.update.downloading) checkUpdate(true);
   if (btn.dataset.tab === 'settings') { refreshTools(); }
 }));
 
@@ -450,12 +452,78 @@ window.neon.on('tools:progress', (p) => {
   if (!$('#toolProgress').hidden) $('#toolProgress').textContent = `yt-dlp wird heruntergeladen … ${p.percent}%`;
 });
 
+/* ---------- Updates ---------- */
+function renderUpdate() {
+  const u = state.update;
+  $('#updateCurrent').textContent = u.currentVersion ? `v${u.currentVersion}` : '…';
+  $('#updateBadge').hidden = !u.available;
+  const btn = $('#btnInstallUpdate');
+  btn.hidden = !u.available;
+  btn.disabled = u.downloading;
+  btn.textContent = u.downloading ? 'Wird heruntergeladen …' : u.downloadedPath ? 'Jetzt aktualisieren' : 'Update herunterladen';
+  if (u.downloading) $('#updateStatus').textContent = `Update v${u.latestVersion} wird heruntergeladen …`;
+  else if (u.available && u.downloadedPath) $('#updateStatus').textContent = `Update v${u.latestVersion} heruntergeladen – bereit zur Installation.`;
+  else if (u.available) $('#updateStatus').textContent = `Neue Version v${u.latestVersion} ist verfügbar.`;
+  else if (u.checked) $('#updateStatus').textContent = u.currentVersion ? `Du nutzt die aktuelle Version (v${u.currentVersion}).` : 'Keine neuere Version gefunden.';
+}
+async function checkUpdate(manual = false) {
+  if (state.update.downloading) return;
+  try {
+    const info = await window.neon.checkUpdate();
+    state.update.currentVersion = info.currentVersion;
+    state.update.latestVersion = info.latestVersion;
+    state.update.available = !!info.available;
+    state.update.checked = true;
+    if (info.available && !state.update.notified) { state.update.notified = true; toast(`Update v${info.latestVersion} ist verfügbar – in den Einstellungen aktualisieren.`, 'success'); }
+    if (manual) toast(info.available ? `Update v${info.latestVersion} verfügbar.` : 'Du nutzt bereits die aktuelle Version.', info.available ? 'success' : 'info');
+  } catch (err) {
+    if (manual) { state.update.checked = true; $('#updateStatus').textContent = `Update-Prüfung fehlgeschlagen: ${err.message}`; toast(`Update-Prüfung fehlgeschlagen: ${err.message}`, 'error'); }
+  }
+  renderUpdate();
+}
+window.neon.on('update:available', (info) => {
+  state.update.currentVersion = info.currentVersion;
+  state.update.latestVersion = info.latestVersion;
+  state.update.available = !!info.available;
+  state.update.checked = true;
+  if (!state.update.notified) { state.update.notified = true; toast(`Update v${info.latestVersion} ist verfügbar – in den Einstellungen aktualisieren.`, 'success'); }
+  renderUpdate();
+});
+window.neon.on('update:progress', (p) => {
+  $('#updateProgressTrack').hidden = false;
+  $('#updateProgressFill').style.width = `${p.percent}%`;
+  $('#updateProgressText').hidden = false;
+  $('#updateProgressText').textContent = `Installer wird heruntergeladen … ${p.percent}%`;
+});
+$('#btnCheckUpdate').addEventListener('click', () => checkUpdate(true));
+$('#btnInstallUpdate').addEventListener('click', async () => {
+  const u = state.update;
+  if (!u.available || u.downloading) return;
+  try {
+    if (!u.downloadedPath) {
+      u.downloading = true; renderUpdate();
+      u.downloadedPath = await window.neon.downloadUpdate();
+      u.downloading = false;
+      $('#updateProgressTrack').hidden = true; $('#updateProgressText').hidden = true;
+      toast('Update heruntergeladen – Installation startet jetzt.', 'success');
+    }
+    await window.neon.installUpdate(u.downloadedPath);
+  } catch (err) {
+    u.downloading = false;
+    $('#updateProgressTrack').hidden = true; $('#updateProgressText').hidden = true;
+    toast(`Update fehlgeschlagen: ${err.message}`, 'error');
+  }
+  renderUpdate();
+});
+
 /* ---------- Init ---------- */
 (async function init() {
   try {
     const info = await window.neon.info();
     $('#appVersion').textContent = `v${info.version}`;
     $('#statusVersion').textContent = `Neon Downloader ${info.version} · Electron`;
+    state.update.currentVersion = info.version;
+    renderUpdate();
   } catch {}
   state.formats = await window.neon.formats();
   await loadSettings();

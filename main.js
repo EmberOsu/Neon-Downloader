@@ -2,14 +2,18 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const https = require('https');
+const { spawn } = require('child_process');
 const { DownloadEngine } = require('./src/main/engine');
 const { AUDIO_FORMATS, VIDEO_FORMATS } = require('./src/downloader');
+const { LATEST_RELEASE_URL, isNewerVersion, pickInstallerAsset } = require('./src/update');
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 
 let win = null;
 let engine = null;
+let pendingUpdate = null; // latest GitHub release info with an installer asset
 
 function storePath(name) { return path.join(app.getPath('userData'), name); }
 
@@ -93,6 +97,52 @@ function createWindow() {
   win.webContents.on('did-fail-load', (_e, code, desc) => console.error('did-fail-load', code, desc));
 }
 
+/* ---------- Updates (GitHub Releases) ---------- */
+function fetchJson(url, redirects = 0) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, { headers: { 'User-Agent': `Neon-Downloader/${app.getVersion()}`, Accept: 'application/vnd.github+json' } }, res => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects < 3) { res.resume(); return resolve(fetchJson(res.headers.location, redirects + 1)); }
+      if (res.statusCode !== 200) { res.resume(); return reject(new Error(`GitHub antwortete mit HTTP ${res.statusCode}`)); }
+      let data = '';
+      res.on('data', d => { data += d; });
+      res.on('end', () => { try { resolve(JSON.parse(data)); } catch { reject(new Error('Antwort von GitHub nicht lesbar')); } });
+    });
+    req.setTimeout(15000, () => req.destroy(new Error('Zeitüberschreitung bei der Update-Prüfung')));
+    req.on('error', reject);
+  });
+}
+
+async function checkForUpdate() {
+  const release = await fetchJson(LATEST_RELEASE_URL);
+  const latestVersion = String(release.tag_name || '').replace(/^v/i, '');
+  const asset = pickInstallerAsset(release.assets);
+  const available = isNewerVersion(latestVersion, app.getVersion()) && !!asset;
+  const info = { currentVersion: app.getVersion(), latestVersion, available, assetName: asset?.name || null, assetSize: asset?.size || null, releaseUrl: release.html_url || null, publishedAt: release.published_at || null };
+  pendingUpdate = available ? { ...info, downloadUrl: asset.browser_download_url } : null;
+  return info;
+}
+
+function downloadUpdate(url, dest, onProgress) {
+  return new Promise((resolve, reject) => {
+    const doGet = (u, redirects = 0) => {
+      const req = https.get(u, { headers: { 'User-Agent': `Neon-Downloader/${app.getVersion()}` } }, res => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects < 5) { res.resume(); return doGet(res.headers.location, redirects + 1); }
+        if (res.statusCode !== 200) { res.resume(); return reject(new Error(`Download fehlgeschlagen (HTTP ${res.statusCode})`)); }
+        const total = parseInt(res.headers['content-length'] || '0', 10);
+        const file = fs.createWriteStream(dest);
+        let received = 0;
+        res.on('data', d => { received += d.length; if (onProgress && total) onProgress(Math.round((received / total) * 100), received, total); });
+        res.pipe(file);
+        file.on('finish', () => file.close(() => resolve(dest)));
+        file.on('error', reject);
+      });
+      req.setTimeout(120000, () => req.destroy(new Error('Download-Zeitüberschreitung')));
+      req.on('error', reject);
+    };
+    doGet(url);
+  });
+}
+
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (!win) createWindow(); });
@@ -108,6 +158,11 @@ app.whenReady().then(() => {
   engine.maxConcurrent = loadJson('settings.json', defaultSettings()).maxConcurrent || 2;
   createWindow();
   registerIpc();
+  // Silent update check shortly after startup; renderer shows the badge.
+  setTimeout(async () => {
+    try { const info = await checkForUpdate(); if (info.available && win && !win.isDestroyed()) win.webContents.send('update:available', info); }
+    catch { /* offline / GitHub unreachable – checked again manually in Settings */ }
+  }, 3000);
 });
 
 function registerIpc() {
@@ -134,6 +189,24 @@ function registerIpc() {
   ipcMain.handle('shell:open-path', (_e, p) => { if (p && typeof p === 'string') shell.openPath(p); });
   ipcMain.handle('shell:show-item', (_e, p) => { if (p && typeof p === 'string' && fs.existsSync(p)) shell.showItemInFolder(p); });
   ipcMain.handle('shell:open-external', (_e, url) => { if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url); });
+
+  ipcMain.handle('update:check', () => checkForUpdate());
+  ipcMain.handle('update:download', async () => {
+    if (!pendingUpdate) await checkForUpdate();
+    if (!pendingUpdate) throw new Error('Kein Update verfügbar.');
+    const dir = path.join(app.getPath('userData'), 'updates');
+    fs.mkdirSync(dir, { recursive: true });
+    const dest = path.join(dir, path.basename(pendingUpdate.assetName));
+    return downloadUpdate(pendingUpdate.downloadUrl, dest, (percent) => send('update:progress', { percent }));
+  });
+  ipcMain.handle('update:install', (_e, filePath) => {
+    const updatesDir = path.resolve(path.join(app.getPath('userData'), 'updates'));
+    if (typeof filePath !== 'string' || !fs.existsSync(filePath) || path.resolve(filePath).indexOf(updatesDir + path.sep) !== 0) throw new Error('Installer-Datei ungültig.');
+    const child = spawn(filePath, ['/S'], { detached: true, stdio: 'ignore' });
+    child.unref();
+    setTimeout(() => app.quit(), 600); // installer takes over and replaces this version
+    return true;
+  });
 
   ipcMain.handle('tools:status', () => engine.toolStatus());
   ipcMain.handle('tools:install-ytdlp', async () => {

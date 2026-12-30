@@ -1,0 +1,29 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const u = require('../src/update');
+
+test('parseVersion / compareVersions', () => {
+  assert.deepEqual(u.parseVersion('v1.2.3'), [1, 2, 3]);
+  assert.deepEqual(u.parseVersion('1.0.1'), [1, 0, 1]);
+  assert.equal(u.parseVersion('garbage'), null);
+  assert.equal(u.compareVersions('1.0.2', '1.0.1'), 1);
+  assert.equal(u.compareVersions('1.0.1', '1.0.1'), 0);
+  assert.equal(u.compareVersions('0.9.9', '1.0.0'), -1);
+  assert.equal(u.compareVersions('2.0.0', '1.9.9'), 1);
+  assert.equal(u.compareVersions('x', '1.0.0'), null);
+  assert.equal(u.isNewerVersion('v1.0.2', '1.0.1'), true);
+  assert.equal(u.isNewerVersion('v1.0.1', '1.0.1'), false);
+});
+
+test('pickInstallerAsset prefers the Setup .exe', () => {
+  const assets = [
+    { name: 'notes.txt', browser_download_url: 'https://x/notes.txt' },
+    { name: 'Neon.Downloader.Setup.1.0.2.exe', browser_download_url: 'https://x/setup.exe' },
+    { name: 'other.exe', browser_download_url: 'https://x/other.exe' },
+  ];
+  assert.equal(u.pickInstallerAsset(assets).name, 'Neon.Downloader.Setup.1.0.2.exe');
+  assert.equal(u.pickInstallerAsset([{ name: 'a.exe' }]), null);
+  assert.equal(u.pickInstallerAsset([]), null);
+  assert.equal(u.pickInstallerAsset(null), null);
+});

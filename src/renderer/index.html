@@ -19,7 +19,7 @@
     <nav class="tabs" role="tablist" aria-label="Ansichten">
       <button class="tab active" data-tab="download" role="tab">⬇&nbsp; Downloaden</button>
       <button class="tab" data-tab="history" role="tab">🕘&nbsp; Verlauf <span class="badge" id="historyBadge" hidden>0</span></button>
-      <button class="tab" data-tab="settings" role="tab">⚙&nbsp; Einstellungen</button>
+      <button class="tab" data-tab="settings" role="tab">⚙&nbsp; Einstellungen <span class="badge update-badge" id="updateBadge" hidden>Update</span></button>
     </nav>
     <div class="tool-status" id="toolStatus" title="Werkzeuge prüfen">
       <span class="dot"></span><span id="toolStatusText">Werkzeuge …</span>
@@ -141,6 +141,23 @@
     <!-- ============ SETTINGS VIEW ============ -->
     <section id="view-settings" class="view">
       <h2>Einstellungen</h2>
+
+      <div class="card settings-group">
+        <h3>Updates</h3>
+        <div class="update-row">
+          <div class="update-info">
+            <div>Aktuelle Version: <strong id="updateCurrent">…</strong></div>
+            <div class="muted small" id="updateStatus">Noch nicht geprüft.</div>
+            <div class="progress-track" id="updateProgressTrack" hidden><div class="progress-fill" id="updateProgressFill" style="width:0%"></div></div>
+            <div class="muted small" id="updateProgressText" hidden></div>
+          </div>
+          <div class="update-actions">
+            <button class="btn ghost" id="btnCheckUpdate">Nach Updates suchen</button>
+            <button class="btn primary" id="btnInstallUpdate" hidden>Update herunterladen</button>
+          </div>
+        </div>
+        <p class="muted small">Die App prüft beim Start, ob eine neuere Version auf GitHub veröffentlicht wurde. Beim Aktualisieren wird der offizielle Installer heruntergeladen und still installiert – die App startet danach neu.</p>
+      </div>
 
       <div class="card settings-group">
         <h3>Download-Ordner</h3>
