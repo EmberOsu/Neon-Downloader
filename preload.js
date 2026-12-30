@@ -33,6 +33,11 @@ contextBridge.exposeInMainWorld('neon', {
   removeHistory: (id) => ipcRenderer.invoke('history:remove', id),
   clearHistory: () => ipcRenderer.invoke('history:clear'),
 
+  getStats: () => ipcRenderer.invoke('stats:get'),
+  debugRead: () => ipcRenderer.invoke('debug:read'),
+  debugClear: () => ipcRenderer.invoke('debug:clear'),
+  debugOpen: () => ipcRenderer.invoke('debug:open'),
+
   on: (channel, listener) => {
     const allowed = ['download:changed', 'download:progress', 'tools:progress', 'update:progress', 'update:available'];
     if (!allowed.includes(channel)) return () => {};

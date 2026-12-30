@@ -64,6 +64,30 @@ test('snapshot returns newest first', () => {
   assert.equal(snap[1].id, a.id);
 });
 
+test('enqueue accepts explicit outputDir (per-type dirs)', () => {
+  const { engine } = makeEngine();
+  const job = engine.enqueue({ ...valid, settings: {}, outputDir: 'D:\\Audio' });
+  assert.equal(job.outputDir, 'D:\\Audio');
+  assert.equal(engine.jobs.get(job.id).outputDir, 'D:\\Audio');
+});
+
+test('restoreJobs: downloading restarts as queued, terminal kept as-is', () => {
+  const { engine } = makeEngine();
+  engine.pump = () => {}; // isolate restore logic from job execution
+  const saved = [
+    { id: 'job-1', url: valid.url, kind: 'video', mediaKind: 'audio', formatId: 'mp3-320', settings: { outputDir: 'C:\\dl' }, status: 'downloading', percent: 42, outputDir: 'C:\\dl', title: 'T1', createdAt: 1 },
+    { id: 'job-2', url: valid.url, kind: 'video', mediaKind: 'audio', formatId: 'mp3-320', settings: {}, status: 'done', outputDir: 'C:\\dl', outputFile: 'C:\\dl\\x.mp3', title: 'T2', createdAt: 2 },
+    { id: 'job-3', url: valid.url, kind: 'video', mediaKind: 'audio', formatId: 'mp3-320', settings: {}, status: 'bogus', outputDir: 'C:\\dl', title: 'T3', createdAt: 3 },
+  ];
+  const n = engine.restoreJobs(saved);
+  assert.equal(n, 2);
+  assert.equal(engine.jobs.get('job-1').status, 'queued');
+  assert.equal(engine.jobs.get('job-1').percent, 0);
+  assert.equal(engine.jobs.get('job-2').status, 'done');
+  assert.equal(engine.jobs.has('job-3'), false);
+  assert.ok(engine.queue.includes('job-1'));
+});
+
 test('fetchPreview rejects invalid URL without spawning yt-dlp', async () => {
   const { engine } = makeEngine();
   await assert.rejects(() => engine.fetchPreview('https://example.com', 'auto'), /gültige YouTube-URL/);

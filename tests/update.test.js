@@ -27,3 +27,11 @@ test('pickInstallerAsset prefers the Setup .exe', () => {
   assert.equal(u.pickInstallerAsset([]), null);
   assert.equal(u.pickInstallerAsset(null), null);
 });
+
+test('pickInstallerAsset ignores the Portable build when a Setup exists', () => {
+  const assets = [
+    { name: 'Neon.Downloader.Portable.1.1.0.exe', browser_download_url: 'https://x/portable.exe' },
+    { name: 'Neon.Downloader.Setup.1.1.0.exe', browser_download_url: 'https://x/setup.exe' },
+  ];
+  assert.equal(u.pickInstallerAsset(assets).name, 'Neon.Downloader.Setup.1.1.0.exe');
+});

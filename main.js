@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, net, Tray, Menu, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const https = require('https');
@@ -25,9 +25,35 @@ function saveJson(name, data) {
   try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(storePath(name), JSON.stringify(data, null, 2), 'utf8'); } catch {}
 }
 
+// Existing installs keep their single outputDir for both kinds.
+function migrateSettings(s) {
+  const d = defaultSettings();
+  const out = { ...d, ...s };
+  if (!s.audioOutputDir && s.outputDir) out.audioOutputDir = s.outputDir;
+  if (!s.videoOutputDir && s.outputDir) out.videoOutputDir = s.outputDir;
+  return out;
+}
+
+/* ---------- Debug log (userData/debug.log) ---------- */
+function debugLogPath() { return storePath('debug.log'); }
+function log(msg) {
+  try {
+    const p = debugLogPath();
+    fs.mkdirSync(app.getPath('userData'), { recursive: true });
+    try { if (fs.statSync(p).size > 2 * 1024 * 1024) { const tail = fs.readFileSync(p, 'utf8').slice(-512 * 1024); fs.writeFileSync(p, tail, 'utf8'); } } catch {}
+    fs.appendFileSync(p, `[${new Date().toISOString()}] ${msg}\n`, 'utf8');
+  } catch {}
+}
+
 function defaultSettings() {
   return {
     outputDir: path.join(app.getPath('downloads'), 'Neon Downloader'),
+    audioOutputDir: path.join(app.getPath('music'), 'Neon Downloader'),
+    videoOutputDir: path.join(app.getPath('videos'), 'Neon Downloader'),
+    notifications: true,
+    autostart: false,
+    minimizeToTray: false,
+    startMinimized: false,
     mediaKind: 'audio',          // 'audio' | 'video'
     audioFormatId: 'mp3-320',
     videoFormatId: 'mp4-1080',
@@ -81,20 +107,61 @@ function persistHistory(entry) {
 }
 
 function send(channel, payload) {
-  // Engine reports completed downloads via this channel → persist directly.
   if (channel === 'history:add') { persistHistory(payload); return; }
+  if (channel === 'download:changed') { try { saveJson('queue.json', payload); } catch {} }
+  if (channel === 'job:done') {
+    log(`Download fertig: ${payload.title}${payload.outputFile ? ' → ' + payload.outputFile : ''}`);
+    notify('Download fertig', payload.title || 'Unbekannt');
+    return; // internal only
+  }
+  if (channel === 'job:error') {
+    log(`Download fehlgeschlagen: ${payload.title} – ${payload.error}`);
+    notify('Download fehlgeschlagen', `${payload.title || ''} – ${String(payload.error || '').slice(0, 140)}`);
+    return; // internal only
+  }
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
+function notify(title, body) {
+  try {
+    if (loadJson('settings.json', defaultSettings()).notifications === false) return;
+    if (Notification.isSupported()) new Notification({ title, body, silent: false }).show();
+  } catch {}
+}
+
+let tray = null;
+let isQuitting = false;
+function showWindow() { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } }
+function syncTray() {
+  const s = loadJson('settings.json', defaultSettings());
+  const want = !!(s.minimizeToTray || s.startMinimized);
+  if (want && !tray) {
+    try {
+      tray = new Tray(path.join(__dirname, 'assets', 'icon.png'));
+      tray.setToolTip('Neon Downloader');
+      tray.setContextMenu(Menu.buildFromTemplate([
+        { label: 'Anzeigen', click: showWindow },
+        { type: 'separator' },
+        { label: 'Beenden', click: () => { isQuitting = true; app.quit(); } },
+      ]));
+      tray.on('click', showWindow);
+    } catch { tray = null; }
+  } else if (!want && tray) { tray.destroy(); tray = null; }
+}
+
 function createWindow() {
+  const startMinimized = loadJson('settings.json', defaultSettings()).startMinimized === true;
   win = new BrowserWindow({
     width: 1280, height: 840, minWidth: 960, minHeight: 640,
-    frame: false, backgroundColor: '#0b0e14', title: 'Neon Downloader',
+    frame: false, backgroundColor: '#0b0e14', title: 'Neon Downloader', show: !startMinimized,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
+  win.on('close', (e) => {
+    if (!isQuitting && loadJson('settings.json', defaultSettings()).minimizeToTray) { e.preventDefault(); win.hide(); }
+  });
   win.loadFile(path.join(__dirname, 'src', 'renderer', 'index.html'));
-  win.webContents.on('did-fail-load', (_e, code, desc) => console.error('did-fail-load', code, desc));
+  win.webContents.on('did-fail-load', (_e, code, desc) => { console.error('did-fail-load', code, desc); log(`did-fail-load ${code} ${desc}`); });
 }
 
 /* ---------- Updates (GitHub Releases) ---------- */
@@ -143,11 +210,15 @@ function downloadUpdate(url, dest, onProgress) {
   });
 }
 
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('before-quit', () => { isQuitting = true; });
+app.on('second-instance', () => showWindow());
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (!win) createWindow(); });
 
 app.whenReady().then(() => {
+  const startSettings = migrateSettings(loadJson('settings.json', defaultSettings()));
+  log(`App gestartet (v${app.getVersion()})`);
+  try { app.setLoginItemSettings({ openAtLogin: !!startSettings.autostart }); } catch {}
   engine = new DownloadEngine({
     appPath: app.getAppPath(),
     resourcesPath: process.resourcesPath,
@@ -155,8 +226,14 @@ app.whenReady().then(() => {
     jsRuntimePath: process.execPath, // Electron binary doubles as Node (ELECTRON_RUN_AS_NODE=1)
     send,
   });
-  engine.maxConcurrent = loadJson('settings.json', defaultSettings()).maxConcurrent || 2;
+  engine.maxConcurrent = startSettings.maxConcurrent || 2;
+  try {
+    const savedQueue = JSON.parse(fs.readFileSync(storePath('queue.json'), 'utf8'));
+    const restored = engine.restoreJobs(savedQueue);
+    if (restored) log(`Warteschlange wiederhergestellt: ${restored} Job(s)`);
+  } catch {}
   createWindow();
+  syncTray();
   registerIpc();
   // Silent update check shortly after startup; renderer shows the badge.
   setTimeout(async () => {
@@ -169,11 +246,13 @@ function registerIpc() {
   ipcMain.handle('app:info', () => ({ name: 'Neon Downloader', version: app.getVersion(), platform: process.platform, userData: app.getPath('userData') }));
   ipcMain.handle('formats:list', () => ({ audio: AUDIO_FORMATS, video: VIDEO_FORMATS }));
 
-  ipcMain.handle('settings:get', () => loadJson('settings.json', defaultSettings()));
+  ipcMain.handle('settings:get', () => migrateSettings(loadJson('settings.json', defaultSettings())));
   ipcMain.handle('settings:set', (_e, patch) => {
-    const next = { ...loadJson('settings.json', defaultSettings()), ...(patch || {}) };
+    const next = migrateSettings({ ...loadJson('settings.json', defaultSettings()), ...(patch || {}) });
     saveJson('settings.json', next);
     if (engine) engine.maxConcurrent = next.maxConcurrent || 2;
+    try { app.setLoginItemSettings({ openAtLogin: !!next.autostart }); } catch {}
+    syncTray();
     return next;
   });
 
@@ -218,10 +297,17 @@ function registerIpc() {
     return engine.toolStatus();
   });
 
-  ipcMain.handle('preview:fetch', (_e, { url, mode }) => engine.fetchPreview(url, mode));
+  ipcMain.handle('preview:fetch', async (_e, { url, mode }) => {
+    try { const r = await engine.fetchPreview(url, mode); log(`Vorschau geladen (${r.kind}): ${String(url).slice(0, 120)}`); return r; }
+    catch (e) { log(`Vorschau fehlgeschlagen: ${String(url).slice(0, 120)} – ${e.message}`); throw e; }
+  });
   ipcMain.handle('download:enqueue', (_e, payload) => {
-    const settings = loadJson('settings.json', defaultSettings());
-    const job = engine.enqueue({ ...payload, settings, outputDir: settings.outputDir });
+    const settings = migrateSettings(loadJson('settings.json', defaultSettings()));
+    const outputDir = payload.mediaKind === 'video'
+      ? (settings.videoOutputDir || settings.outputDir)
+      : (settings.audioOutputDir || settings.outputDir);
+    const job = engine.enqueue({ ...payload, settings, outputDir });
+    log(`Job hinzugefügt: ${job.kind}/${job.mediaKind}/${job.formatId} → ${job.outputDir}`);
     return job.id;
   });
   ipcMain.handle('download:cancel', (_e, id) => engine.cancel(id));
@@ -239,8 +325,29 @@ function registerIpc() {
   });
   ipcMain.handle('history:clear', () => { saveJson('history.json', []); return []; });
 
+  ipcMain.handle('stats:get', () => {
+    let list = []; try { list = JSON.parse(fs.readFileSync(storePath('history.json'), 'utf8')); } catch {}
+    let storageBytes = 0; const formatCounts = {}; let audio = 0, video = 0;
+    for (const h of list) {
+      if (h.mediaKind === 'video') video++; else audio++;
+      if (h.formatId) formatCounts[h.formatId] = (formatCounts[h.formatId] || 0) + 1;
+      if (h.outputFile) { try { storageBytes += fs.statSync(h.outputFile).size; } catch {} }
+    }
+    const favorites = Object.entries(formatCounts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([formatId, count]) => ({ formatId, count }));
+    return { total: list.length, audio, video, storageBytes, favorites, capped: list.length >= 300 };
+  });
+
+  ipcMain.handle('debug:read', () => {
+    try {
+      const lines = fs.readFileSync(debugLogPath(), 'utf8').trim().split('\n').filter(Boolean).slice(-200);
+      return { path: debugLogPath(), lines };
+    } catch { return { path: debugLogPath(), lines: [] }; }
+  });
+  ipcMain.handle('debug:clear', () => { try { fs.writeFileSync(debugLogPath(), '', 'utf8'); } catch {} return true; });
+  ipcMain.handle('debug:open', () => { const p = debugLogPath(); try { if (!fs.existsSync(p)) fs.writeFileSync(p, '', 'utf8'); } catch {} shell.showItemInFolder(p); return p; });
+
 }
 
 ipcMain.on('window:minimize', () => win?.minimize());
 ipcMain.on('window:maximize', () => { if (win) (win.isMaximized() ? win.unmaximize() : win.maximize()); });
-ipcMain.on('window:close', () => win?.close());
+ipcMain.on('window:close', () => { if (win && !win.isDestroyed()) { if (loadJson('settings.json', defaultSettings()).minimizeToTray) win.hide(); else win.close(); } });

@@ -49,7 +49,7 @@ $$('.tab').forEach(btn => btn.addEventListener('click', () => {
   $$('.view').forEach(v => v.classList.toggle('active', v.id === `view-${btn.dataset.tab}`));
   if (btn.dataset.tab === 'history') refreshHistory();
   if (btn.dataset.tab === 'settings' && !state.update.downloading) checkUpdate(true);
-  if (btn.dataset.tab === 'settings') { refreshTools(); }
+  if (btn.dataset.tab === 'settings') { refreshTools(); refreshLog(); }
 }));
 
 /* ---------- Window controls ---------- */
@@ -58,12 +58,18 @@ $('#btnMax').addEventListener('click', () => window.neon.maximize());
 $('#btnClose').addEventListener('click', () => window.neon.close());
 
 /* ---------- Settings ---------- */
+function updateTargetDisplays() {
+  if (!state.settings) return;
+  $('#targetDir').textContent = (state.mediaKind === 'video' ? state.settings.videoOutputDir : state.settings.audioOutputDir) || state.settings.outputDir || '—';
+  $('#settingsDirAudio').textContent = state.settings.audioOutputDir || '—';
+  $('#settingsDirVideo').textContent = state.settings.videoOutputDir || '—';
+}
 async function loadSettings() {
   state.settings = await window.neon.getSettings();
-  $('#targetDir').textContent = state.settings.outputDir || '—';
-  $('#settingsDir').textContent = state.settings.outputDir || '—';
+  updateTargetDisplays();
   state.mediaKind = state.settings.mediaKind || 'audio';
   state.formatId = state.mediaKind === 'audio' ? (state.settings.audioFormatId || 'mp3-320') : (state.settings.videoFormatId || 'mp4-1080');
+  updateTargetDisplays();
   syncFormatButtons();
   syncPreviewOptions();
   // Settings view
@@ -75,13 +81,16 @@ async function loadSettings() {
   $('#setSponsorBlock').checked = !!state.settings.sponsorBlock;
   $('#setPlaylistSubfolder').checked = !!state.settings.playlistSubfolder;
   $('#setCheckTools').checked = state.settings.checkToolsOnStart !== false;
+  $('#setNotifications').checked = state.settings.notifications !== false;
+  $('#setAutostart').checked = !!state.settings.autostart;
+  $('#setMinimizeToTray').checked = !!state.settings.minimizeToTray;
+  $('#setStartMinimized').checked = !!state.settings.startMinimized;
   $('#cookiesPathLabel').textContent = state.settings.cookiesFile || 'Keine – für Altersfreigabe / Premium-Inhalte';
   fillFormatSelects();
 }
 async function saveSettings(patch) {
   state.settings = await window.neon.setSettings(patch);
-  $('#targetDir').textContent = state.settings.outputDir || '—';
-  $('#settingsDir').textContent = state.settings.outputDir || '—';
+  updateTargetDisplays();
   syncPreviewOptions();
 }
 function syncPreviewOptions() {
@@ -101,18 +110,27 @@ function fillFormatSelects() {
 }
 
 $('#btnPickDir').addEventListener('click', async () => {
-  const dir = await window.neon.pickDir(state.settings?.outputDir);
-  if (dir) saveSettings({ outputDir: dir });
+  const kind = state.mediaKind === 'video' ? 'videoOutputDir' : 'audioOutputDir';
+  const dir = await window.neon.pickDir(state.settings?.[kind]);
+  if (dir) saveSettings({ [kind]: dir });
 });
-$('#btnSettingsDir').addEventListener('click', async () => {
-  const dir = await window.neon.pickDir(state.settings?.outputDir);
-  if (dir) saveSettings({ outputDir: dir });
+$('#btnSettingsDirAudio').addEventListener('click', async () => {
+  const dir = await window.neon.pickDir(state.settings?.audioOutputDir);
+  if (dir) saveSettings({ audioOutputDir: dir });
+});
+$('#btnSettingsDirVideo').addEventListener('click', async () => {
+  const dir = await window.neon.pickDir(state.settings?.videoOutputDir);
+  if (dir) saveSettings({ videoOutputDir: dir });
 });
 $('#btnPickCookies').addEventListener('click', async () => {
   const file = await window.neon.pickFile([{ name: 'Cookies (Netscape)', extensions: ['txt', 'cookies'] }]);
   if (file) { await saveSettings({ cookiesFile: file }); $('#cookiesPathLabel').textContent = file; }
 });
-$('#setMediaKind').addEventListener('change', e => { state.mediaKind = e.target.value; saveSettings({ mediaKind: state.mediaKind }); syncFormatButtons(); });
+$('#setMediaKind').addEventListener('change', e => { state.mediaKind = e.target.value; saveSettings({ mediaKind: state.mediaKind }); syncFormatButtons(); updateTargetDisplays(); });
+$('#setNotifications').addEventListener('change', async e => { await saveSettings({ notifications: e.target.checked }); });
+$('#setAutostart').addEventListener('change', async e => { await saveSettings({ autostart: e.target.checked }); });
+$('#setMinimizeToTray').addEventListener('change', async e => { await saveSettings({ minimizeToTray: e.target.checked }); });
+$('#setStartMinimized').addEventListener('change', async e => { await saveSettings({ startMinimized: e.target.checked }); });
 $('#setAudioFormat').addEventListener('change', e => saveSettings({ audioFormatId: e.target.value }));
 $('#setVideoFormat').addEventListener('change', e => saveSettings({ videoFormatId: e.target.value }));
 $('#setMaxConcurrent').addEventListener('change', e => saveSettings({ maxConcurrent: parseInt(e.target.value, 10) }));
@@ -149,6 +167,7 @@ function renderFormatGrid(list, hintFn) {
 }
 $$('.media-kind button').forEach(b => b.addEventListener('click', () => {
   state.mediaKind = b.dataset.kind;
+  updateTargetDisplays();
   saveSettings({ mediaKind: state.mediaKind });
   syncFormatButtons();
 }));
@@ -397,7 +416,24 @@ window.neon.on('download:progress', (p) => {
 });
 
 /* ---------- History ---------- */
+function fmtBytes(n) {
+  if (!n) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  return `${n >= 10 || i === 0 ? Math.round(n) : n.toFixed(1)} ${units[i]}`;
+}
+async function refreshStats() {
+  try {
+    const s = await window.neon.getStats();
+    $('#statTotal').textContent = s.total;
+    $('#statStorage').textContent = fmtBytes(s.storageBytes);
+    $('#statSplit').textContent = `${s.audio} / ${s.video}`;
+    $('#statFavorites').textContent = s.favorites.length ? s.favorites.map(f => `${f.formatId} (${f.count})`).join(' · ') : '–';
+    $('#statNote').textContent = s.capped ? 'Basierend auf der Historie (max. 300 Einträge).' : 'Basierend auf der Historie.';
+  } catch {}
+}
 async function refreshHistory() {
+  refreshStats();
   state.history = await window.neon.getHistory();
   $('#historyBadge').hidden = !state.history.length;
   $('#historyBadge').textContent = state.history.length;
@@ -427,6 +463,18 @@ async function refreshHistory() {
   });
 }
 $('#btnClearHistory').addEventListener('click', async () => { await window.neon.clearHistory(); refreshHistory(); });
+
+/* ---------- Debug log ---------- */
+async function refreshLog() {
+  try {
+    const { path, lines } = await window.neon.debugRead();
+    $('#debugLogPath').textContent = path;
+    $('#debugLog').textContent = lines.length ? lines.join('\n') : 'Log ist leer.';
+  } catch (err) { $('#debugLog').textContent = `Log konnte nicht gelesen werden: ${err.message}`; }
+}
+$('#btnRefreshLog').addEventListener('click', refreshLog);
+$('#btnOpenLog').addEventListener('click', async () => { await window.neon.debugOpen(); });
+$('#btnClearLog').addEventListener('click', async () => { await window.neon.debugClear(); refreshLog(); });
 
 /* ---------- Tools ---------- */
 async function refreshTools() {

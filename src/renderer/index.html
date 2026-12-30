@@ -134,6 +134,15 @@
         <h2>Verlauf</h2>
         <button class="btn ghost" id="btnClearHistory">Verlauf leeren</button>
       </div>
+      <div class="card stats-card">
+        <div class="stats-grid">
+          <div class="stat-tile"><span class="stat-value" id="statTotal">–</span><span class="stat-label">Downloads gesamt</span></div>
+          <div class="stat-tile"><span class="stat-value" id="statStorage">–</span><span class="stat-label">Speicher belegt</span></div>
+          <div class="stat-tile"><span class="stat-value" id="statSplit">–</span><span class="stat-label">Audio / Video</span></div>
+          <div class="stat-tile"><span class="stat-value" id="statFavorites">–</span><span class="stat-label">Lieblingsformate</span></div>
+        </div>
+        <p class="muted small" id="statNote">Basierend auf der Historie.</p>
+      </div>
       <div class="history-list" id="historyList"></div>
       <p class="muted empty" id="historyEmpty" hidden>Noch keine abgeschlossenen Downloads.</p>
     </section>
@@ -161,9 +170,41 @@
 
       <div class="card settings-group">
         <h3>Download-Ordner</h3>
-        <div class="row-between">
-          <code id="settingsDir">…</code>
-          <button class="btn ghost" id="btnSettingsDir">Ordner wählen …</button>
+        <div class="setting-row">
+          <label for="settingsDirAudio">Audio (z. B. Musik)</label>
+          <div class="row-between grow">
+            <code id="settingsDirAudio">…</code>
+            <button class="btn ghost" id="btnSettingsDirAudio">Ordner wählen …</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label for="settingsDirVideo">Video (z. B. Videos)</label>
+          <div class="row-between grow">
+            <code id="settingsDirVideo">…</code>
+            <button class="btn ghost" id="btnSettingsDirVideo">Ordner wählen …</button>
+          </div>
+        </div>
+        <p class="muted small">Der Download-Zielordner wird je nach Medientyp automatisch gewählt.</p>
+      </div>
+
+      <div class="card settings-group">
+        <h3>Benachrichtigungen &amp; Start</h3>
+        <label class="toggle"><input type="checkbox" id="setNotifications"><span class="switch"></span>Windows-Benachrichtigung bei Fertigstellung / Fehler</label>
+        <label class="toggle"><input type="checkbox" id="setAutostart"><span class="switch"></span>Mit Windows automatisch starten</label>
+        <label class="toggle"><input type="checkbox" id="setMinimizeToTray"><span class="switch"></span>Schließen minimiert ins Tray</label>
+        <label class="toggle"><input type="checkbox" id="setStartMinimized"><span class="switch"></span>Im Hintergrund starten (minimiert ins Tray)</label>
+      </div>
+
+      <div class="card settings-group">
+        <h3>Debug-Log</h3>
+        <pre id="debugLog" class="debug-log">Noch nicht geladen.</pre>
+        <div class="row-between" style="margin-top:10px">
+          <span class="muted small" id="debugLogPath"></span>
+          <span>
+            <button class="btn ghost" id="btnRefreshLog">Aktualisieren</button>
+            <button class="btn ghost" id="btnOpenLog">Datei zeigen</button>
+            <button class="btn ghost" id="btnClearLog">Leeren</button>
+          </span>
         </div>
       </div>
 

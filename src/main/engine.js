@@ -177,8 +177,8 @@ class DownloadEngine {
     return { kind: 'video', video };
   }
 
-  enqueue({ url, kind, mediaKind, formatId, settings, playlistItems, playlistTitle, title, thumb }) {
-    const outputDir = settings && settings.outputDir;
+  enqueue({ url, kind, mediaKind, formatId, settings, playlistItems, playlistTitle, title, thumb, outputDir: outputDirParam }) {
+    const outputDir = outputDirParam || (settings && settings.outputDir);
     if (!isValidUrl(url)) throw new Error('Bitte eine gültige YouTube-URL eingeben.');
     if (!['video', 'playlist'].includes(kind)) throw new Error('Unbekannter Download-Typ.');
     if (!['audio', 'video'].includes(mediaKind)) throw new Error('Unbekannter Medientyp.');
@@ -274,12 +274,14 @@ class DownloadEngine {
         job.status = 'done'; job.percent = 100; job.finishedAt = Date.now();
         job.outputFile = resolveFinalFile(job);
         this.send('history:add', { jobId: job.id, title: job.title, thumb: job.thumb, url: job.url, kind: job.kind, mediaKind: job.mediaKind, formatId: job.formatId, outputDir: job.outputDir, outputFile: job.outputFile, finishedAt: job.finishedAt, playlistTitle: job.playlistTitle });
+        this.send('job:done', { id: job.id, title: job.title, outputFile: job.outputFile });
       } else {
         job.status = 'error';
         const raw = stderrTail.slice(-2).join(' ') || `yt-dlp beendete mit Code ${code}`;
         job.error = /403/.test(raw)
           ? 'YouTube hat den Download blockiert (403). Bitte erneut versuchen oder eine Cookies-Datei hinterlegen (Einstellungen → Erweitert).'
           : raw;
+        this.send('job:error', { id: job.id, title: job.title, error: job.error });
       }
     } finally {
       this.active.delete(job.id);
@@ -302,6 +304,26 @@ class DownloadEngine {
       return true;
     }
     return false;
+  }
+
+  /** Restore jobs persisted in queue.json after an app restart.
+   *  Queued/downloading jobs restart as queued; terminal jobs are shown as-is. */
+  restoreJobs(saved) {
+    if (!Array.isArray(saved)) return 0;
+    let restored = 0;
+    for (const s of saved) {
+      if (!s || !s.id || !s.url || this.jobs.has(s.id)) continue;
+      const job = { ...s, settings: s.settings || {} };
+      if (['queued', 'downloading'].includes(job.status)) {
+        job.status = 'queued'; job.percent = 0; job.speed = null; job.eta = null; job.size = null; job.currentFile = null; job.error = null;
+        this.jobs.set(job.id, job); this.queue.push(job.id);
+      } else if (['done', 'error', 'cancelled'].includes(job.status)) {
+        this.jobs.set(job.id, job);
+      } else { continue; }
+      restored++;
+    }
+    if (restored) { this.send('download:changed', this.snapshot()); this.pump(); }
+    return restored;
   }
 
   remove(id) { this.jobs.delete(id); this.send('download:changed', this.snapshot()); }

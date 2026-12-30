@@ -94,3 +94,9 @@
 
 - Release v1.0.3 veröffentlicht: `Neon.Downloader.Setup.1.0.3.exe` (182.430.196 Bytes), unsigned NSIS.
 - Enthält den Fehler-Sweep (Warteschlange, Playlist-Auswahl, Formate, Fortschritt, Update-Atomizität). Bestehende Installationen ab 1.0.2 aktualisieren sich automatisch.
+
+## Release 1.1.0
+
+- Release v1.1.0 veröffentlicht mit zwei Assets: `Neon.Downloader.Setup.1.1.0.exe` (182.432.887 Bytes) und `Neon.Downloader.Portable.1.1.0.exe` (168.205.746 Bytes).
+- Neu: Zielordner pro Typ (Audio/Video), Windows-Benachrichtigungen, Warteschlange persistent (queue.json + restoreJobs), Debug-Log (userData/debug.log), Statistik im Verlauf, Autostart + Tray/Hintergrund-Start, Portable-Build (`npm run dist:portable`).
+- Tests: 26/26 Unit-Tests; E2E-Smoke mit echtem yt-dlp grün (alle Formate, Cancel, History).
