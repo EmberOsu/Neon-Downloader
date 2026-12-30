@@ -81,6 +81,14 @@ function formatSelector(mediaKind, formatId) {
   return `bv*${cap}+ba/b${cap}/best`;
 }
 
+// yt-dlp EmbedThumbnail only supports: mp3, mkv/mka, ogg/opus/flac,
+// m4a/mp4/m4v/mov. WAV and WebM fail postprocessing with an ERROR, so
+// --embed-thumbnail must be omitted for those output containers.
+function supportsThumbnailEmbed(mediaKind, formatId) {
+  if (mediaKind === 'audio') return getAudioFormat(formatId).format !== 'wav';
+  return getVideoFormat(formatId).container === 'mp4';
+}
+
 /**
  * Build the full download argument list.
  * options: { mediaKind, formatId, outputDir, settings, playlistItems, playlistTitle }
@@ -106,7 +114,7 @@ function buildDownloadArgs({ url, kind, mediaKind, formatId, outputDir, settings
   // genre, view count, chapters …). No --write-info-json: only the media file
   // itself should be written, no .info.json sidecar.
   if (s.embedMetadata) args.push('--embed-metadata', '--add-metadata');
-  if (s.embedThumbnail) args.push('--embed-thumbnail', '--convert-thumbnails', 'jpg');
+  if (s.embedThumbnail && supportsThumbnailEmbed(mediaKind, formatId)) args.push('--embed-thumbnail', '--convert-thumbnails', 'jpg');
   if (s.sponsorBlock) args.push('--sponsorblock-remove', 'all');
   if (s.ffmpegPath) args.push('--ffmpeg-location', s.ffmpegPath);
   if (s.cookiesFile) args.push('--cookies', s.cookiesFile);
@@ -255,7 +263,7 @@ function formatCount(n) {
 module.exports = {
   AUDIO_FORMATS, VIDEO_FORMATS, getAudioFormat, getVideoFormat,
   detectUrlKind, isValidUrl, resolveKind,
-  buildPreviewArgs, formatSelector, buildDownloadArgs,
+  buildPreviewArgs, formatSelector, buildDownloadArgs, supportsThumbnailEmbed,
   parseProgressLine, parsePlaylistLine, parseDestination, isPostProcessing,
   normalizePlaylistEntry, normalizeVideoInfo,
   formatDuration, formatUploadDate, formatCount,

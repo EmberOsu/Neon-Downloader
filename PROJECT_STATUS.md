@@ -63,3 +63,14 @@
 
 - Thumbnail steht jetzt in derselben Flex-Zeile (`.q-top`) wie Titel und Buttons – Buttons sind damit relativ zur ganzen Karte vertikal mittig (vorher nur gegen den Textblock).
 - Buttons: einheitliche Höhe 34 px, `inline-flex` zentriert, „Öffnen“ als primärer Cyan-Stil, „✕“ als quadratischer Icon-Button, Hover-/Focus-/Active-Zustände. Betrifft Warteschlange und Verlauf. Neu gebaut (`npm run pack`), Tests 9/9.
+
+## Veröffentlichung 2026-12-30
+
+- GitHub-Repo (public): https://github.com/EmberOsu/Neon-Downloader – initialer Commit `a1155e4`, Branch `main`.
+- Release `v1.0.0` veröffentlicht: https://github.com/EmberOsu/Neon-Downloader/releases/tag/v1.0.0
+- Asset: `Neon.Downloader.Setup.1.0.0.exe` (182.427.065 Bytes, NSIS, unsigned – SmartScreen-Hinweis in den Release-Notes).
+
+## Fix 1.0.1 (2026-12-30): WAV/WebM + Thumbnail-Einbettung
+
+- **Fehler:** Download als WAV (bzw. WebM) schlug mit `ERROR: Postprocessing: Supported filetypes for thumbnail embedding are: mp3, mkv/mka, ogg/opus/flac, m4a/mp4/m4v/mov` fehl, weil `--embed-thumbnail` für diese Container nicht unterstützt wird.
+- **Fix:** `supportsThumbnailEmbed()` in `src/downloader.js` – `--embed-thumbnail` nur für unterstützte Container (Audio außer WAV, Video nur MP4). Metadaten-Einbettung bleibt für alle Formate aktiv. Regressionstest ergänzt (Tests 10/10).

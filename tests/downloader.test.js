@@ -39,6 +39,18 @@ test('audio download args embed metadata/thumbnail, convert to mp3 320', () => {
   assert.equal(args.at(-1), 'https://youtu.be/abc');
 });
 
+test('thumbnail embedding omitted for wav/webm (yt-dlp postprocessing error)', () => {
+  const wav = d.buildDownloadArgs({ url: 'https://youtu.be/abc', kind: 'video', mediaKind: 'audio', formatId: 'wav', outputDir: 'C:\\dl' });
+  assert.ok(!wav.includes('--embed-thumbnail'));
+  assert.ok(wav.includes('--embed-metadata')); // metadata still embedded
+  const webm = d.buildDownloadArgs({ url: 'https://youtu.be/abc', kind: 'video', mediaKind: 'video', formatId: 'webm-1080', outputDir: 'C:\\dl' });
+  assert.ok(!webm.includes('--embed-thumbnail'));
+  const mp4 = d.buildDownloadArgs({ url: 'https://youtu.be/abc', kind: 'video', mediaKind: 'video', formatId: 'mp4-1080', outputDir: 'C:\\dl' });
+  assert.ok(mp4.includes('--embed-thumbnail'));
+  assert.equal(d.supportsThumbnailEmbed('audio', 'flac'), true);
+  assert.equal(d.supportsThumbnailEmbed('audio', 'wav'), false);
+});
+
 test('playlist download: subfolder + playlist-items + album/track metadata', () => {
   const args = d.buildDownloadArgs({
     url: 'https://www.youtube.com/playlist?list=PL1', kind: 'playlist', mediaKind: 'audio',
