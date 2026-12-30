@@ -266,3 +266,22 @@ code { background: var(--bg-2); border: 1px solid var(--border); padding: 7px 10
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- Batch ---------- */
+.batch-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#batchInput {
+  width: 100%; box-sizing: border-box; margin-top: 12px; resize: vertical; min-height: 92px;
+  background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  color: var(--text); padding: 11px 13px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 1.5; outline: none;
+}
+#batchInput:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(34,211,238,.15); }
+
+/* ---------- Filename templates ---------- */
+.grow-input { flex: 1; min-width: 0; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 2px; }
+.chip {
+  border: 1px solid var(--border); background: var(--bg-2); color: var(--muted);
+  border-radius: 999px; padding: 5px 10px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; cursor: pointer;
+}
+.chip:hover { color: var(--text); border-color: rgba(34,211,238,.5); }
+.chip:active { transform: translateY(1px); }

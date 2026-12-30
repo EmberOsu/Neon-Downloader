@@ -62,6 +62,23 @@
         <p class="hint" id="previewHint">URL einfügen und Enter drücken – oder einfach „Vorschau laden“.</p>
       </div>
 
+      <!-- Batch: multiple URLs -->
+      <div class="card batch-card">
+        <div class="batch-head">
+          <h3>Mehrere URLs auf einmal</h3>
+          <span class="muted small" id="batchInfo"></span>
+        </div>
+        <textarea id="batchInput" rows="4" placeholder="Eine YouTube-URL pro Zeile …&#10;https://www.youtube.com/watch?v=…&#10;https://youtu.be/…&#10;https://www.youtube.com/playlist?list=…" autocomplete="off" spellcheck="false"></textarea>
+        <div class="row-between">
+          <span class="muted small">Wird mit dem aktuell gewählten Medientyp und Format heruntergeladen. Playlists werden vollständig übernommen.</span>
+          <span>
+            <button class="btn ghost small" id="btnImportUrls">Datei importieren …</button>
+            <button class="btn ghost small" id="btnClearBatch">Leeren</button>
+            <button class="btn primary small" id="btnBatchDownload">Alle herunterladen</button>
+          </span>
+        </div>
+      </div>
+
       <!-- Preview -->
       <div class="card preview-card" id="previewCard" hidden>
         <div class="preview-top">
@@ -238,6 +255,34 @@
         <label class="toggle"><input type="checkbox" id="setSponsorBlock"><span class="switch"></span>Sponsor-Segmente entfernen</label>
         <label class="toggle"><input type="checkbox" id="setPlaylistSubfolder"><span class="switch"></span>Playlist in eigenen Unterordner</label>
         <label class="toggle"><input type="checkbox" id="setCheckTools"><span class="switch"></span>Werkzeuge beim Start prüfen</label>
+      </div>
+
+      <div class="card settings-group">
+        <h3>Dateinamen (Template)</h3>
+        <div class="setting-row">
+          <label for="setOutputTemplate">Einzelne Videos / Audio</label>
+          <input type="text" id="setOutputTemplate" class="grow-input" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="setting-row">
+          <label for="setPlaylistTemplate">Playlists (mit Unterordner)</label>
+          <input type="text" id="setPlaylistTemplate" class="grow-input" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="chip-row" id="templateChips" aria-label="Variablen einfügen"></div>
+        <div class="row-between">
+          <span class="muted small">Variable per Klick in das aktive Feld einfügen. Das Ende muss mit <code>%(ext)s</code> enden – sonst wird es automatisch ergänzt.</span>
+          <span>
+            <button class="btn ghost small" data-preset="title">Nur Titel</button>
+            <button class="btn ghost small" data-preset="artist-title">Künstler – Titel</button>
+            <button class="btn ghost small" data-preset="dated">Datum / Titel</button>
+          </span>
+        </div>
+      </div>
+
+      <div class="card settings-group">
+        <h3>URL-Übernahme</h3>
+        <label class="toggle"><input type="checkbox" id="setClipboardWatch"><span class="switch"></span>Zwischenablage überwachen – neue YouTube-URL automatisch übernehmen</label>
+        <p class="muted small">Andere Apps können URLs direkt über den Deep Link übergeben: <code>neon-downloader://download?url=&lt;kodierte URL&gt;</code></p>
+        <button class="btn ghost" id="btnTestDeepLink">Deep Link testen</button>
       </div>
 
       <div class="card settings-group">

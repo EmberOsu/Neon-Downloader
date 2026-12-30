@@ -199,6 +199,29 @@ class DownloadEngine {
     return job;
   }
 
+  /** Enqueue many URLs at once. Each URL is previewed first so the job
+   *  carries its real title/thumbnail; a failed preview only marks that
+   *  URL as failed, the rest of the batch still goes through. */
+  async enqueueBatch({ urls, mode = 'auto', mediaKind, formatId, settings, outputDir: outputDirParam }) {
+    if (!Array.isArray(urls) || !urls.length) throw new Error('Keine gültigen URLs übergeben.');
+    if (!['audio', 'video'].includes(mediaKind)) throw new Error('Unbekannter Medientyp.');
+    const outputDir = outputDirParam || (settings && settings.outputDir);
+    if (!outputDir) throw new Error('Kein Zielordner festgelegt. Bitte in den Einstellungen einen Ordner wählen.');
+    const added = [], failed = [];
+    for (const url of urls) {
+      try {
+        const preview = await this.fetchPreview(url, mode);
+        const job = preview.kind === 'playlist'
+          ? this.enqueue({ url, kind: 'playlist', mediaKind, formatId, settings, outputDir, playlistTitle: preview.title, title: preview.title, thumb: preview.thumbnail })
+          : this.enqueue({ url, kind: 'video', mediaKind, formatId, settings, outputDir, title: preview.video.title, thumb: preview.video.thumbnail });
+        added.push(job.id);
+      } catch (err) {
+        failed.push({ url, error: err.message });
+      }
+    }
+    return { added, failed };
+  }
+
   snapshot() {
     return [...this.jobs.values()].sort((a, b) => b.createdAt - a.createdAt);
   }

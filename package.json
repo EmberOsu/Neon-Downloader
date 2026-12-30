@@ -1,6 +1,6 @@
 {
   "name": "neon-downloader",
-  "version": "1.1.5",
+  "version": "1.2.0",
   "description": "Neon Downloader – moderner Electron YouTube-Downloader mit Metadaten und großen Playlists",
   "main": "main.js",
   "author": "NEON AI",
@@ -26,6 +26,12 @@
   "build": {
     "appId": "de.neon.downloader",
     "productName": "Neon Downloader",
+    "protocols": [
+      {
+        "name": "Neon Downloader",
+        "schemes": ["neon-downloader"]
+      }
+    ],
     "copyright": "Copyright © 2026 NEON AI",
     "files": [
       "main.js",

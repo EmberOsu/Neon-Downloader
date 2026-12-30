@@ -42,6 +42,67 @@ function detectUrlKind(url) {
 
 function isValidUrl(url) { return detectUrlKind(url) !== 'unknown'; }
 
+// ---------- Batch URL list ----------
+// Split free-form text (textarea or imported file) into YouTube URLs.
+// One URL per line; a URL embedded in surrounding text is extracted.
+// Duplicates are removed, order is preserved. Lines starting with '#' are
+// treated as comments and skipped.
+function parseUrlList(text) {
+  const urls = [], invalid = [];
+  const seenU = new Set(), seenI = new Set();
+  for (const rawLine of String(text || '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const m = line.match(/https?:\/\/[^\s<>"')\]]+/i);
+    if (!m) {
+      if (!seenI.has(line)) { seenI.add(line); invalid.push(line); }
+      continue;
+    }
+    const url = m[0].replace(/[.,;]+$/, '');
+    if (isValidUrl(url)) { if (!seenU.has(url)) { seenU.add(url); urls.push(url); } }
+    else if (!seenI.has(url)) { seenI.add(url); invalid.push(url); }
+  }
+  return { urls, invalid };
+}
+
+// ---------- Output filename templates ----------
+const DEFAULT_OUTPUT_TEMPLATE = '%(title)s.%(ext)s';
+const DEFAULT_PLAYLIST_OUTPUT_TEMPLATE = '%(playlist_title)s/%(title)s.%(ext)s';
+
+// Validate a user-supplied yt-dlp -o template. Returns the (possibly
+// repaired) template or the fallback when the input is unusable:
+//  - must contain at least one %(...) placeholder
+//  - must end with %(ext)s (appended when missing)
+//  - no control chars, no '..' segments, no drive-letter prefix
+function sanitizeOutputTemplate(template, fallback = DEFAULT_OUTPUT_TEMPLATE) {
+  const t = String(template || '').trim();
+  if (!t || /[\u0000-\u001f]/.test(t) || /^[a-zA-Z]:[\\/]/.test(t)) return fallback;
+  if (!/%\([^)]+\)[a-zA-Z0-9]/.test(t)) return fallback; // no %(...) placeholder
+  const segments = t.split(/[\\/]/);
+  if (segments.some(seg => seg === '..')) return fallback;
+  if (!/%\(ext\)s$/.test(t)) return t.endsWith('.') ? `${t}%(ext)s` : `${t}.%(ext)s`;
+  return t;
+}
+
+// ---------- Deep link ----------
+// Accepts `neon-downloader://download?url=<encoded YouTube URL>` (the form
+// the app itself uses) and falls back to extracting an embedded http(s) URL.
+// Returns the validated YouTube URL or null.
+function parseDeepLinkUrl(arg) {
+  if (typeof arg !== 'string' || !arg.startsWith('neon-downloader://')) return null;
+  try {
+    const u = new URL(arg);
+    const param = u.searchParams.get('url');
+    if (param && isValidUrl(param)) return param.trim();
+  } catch {}
+  const m = arg.match(/https?:\/\/[^\s<>"')\]]+/i);
+  if (m) {
+    const url = m[0].replace(/[.,;]+$/, '');
+    if (isValidUrl(url)) return url;
+  }
+  return null;
+}
+
 /** Resolve effective kind from user-selected mode: auto | video | playlist */
 function resolveKind(url, mode) {
   if (mode === 'playlist') return 'playlist';
@@ -100,8 +161,11 @@ function buildDownloadArgs({ url, kind, mediaKind, formatId, outputDir, settings
     embedMetadata: true, embedThumbnail: true,
     sponsorBlock: false, playlistSubfolder: true,
     concurrentFragments: 4, cookiesFile: '', ffmpegPath: '',
+    outputTemplate: DEFAULT_OUTPUT_TEMPLATE, playlistOutputTemplate: DEFAULT_PLAYLIST_OUTPUT_TEMPLATE,
     ...settings,
   };
+  const singleTemplate = sanitizeOutputTemplate(s.outputTemplate);
+  const playlistTemplate = sanitizeOutputTemplate(s.playlistOutputTemplate, DEFAULT_PLAYLIST_OUTPUT_TEMPLATE);
   const args = [
     '--no-warnings', '--newline', '--progress',
     '--retries', '10', '--fragment-retries', '10',
@@ -125,11 +189,11 @@ function buildDownloadArgs({ url, kind, mediaKind, formatId, outputDir, settings
     // Always have a real artist field for taggers / music players.
     // --parse-metadata syntax is FROM:TO
     args.push('--parse-metadata', '%(uploader)s:%(artist)s');
-    args.push('-P', outputDir, '-o', '%(title)s.%(ext)s');
+    args.push('-P', outputDir, '-o', singleTemplate);
   } else {
     const f = getVideoFormat(formatId);
     args.push('--merge-output-format', f.container, '--embed-chapters');
-    args.push('-P', outputDir, '-o', '%(title)s.%(ext)s');
+    args.push('-P', outputDir, '-o', singleTemplate);
   }
 
   if (kind === 'playlist') {
@@ -141,7 +205,7 @@ function buildDownloadArgs({ url, kind, mediaKind, formatId, outputDir, settings
       // Re-point -P/-o at a per-playlist folder. yt-dlp reads the last -P.
       // Clean filename: just the title. The track number lives only in the
       // embedded track_number metadata (Explorer column "Titelnummer").
-      args.push('-P', outputDir, '-o', '%(playlist_title)s/%(title)s.%(ext)s');
+      args.push('-P', outputDir, '-o', playlistTemplate);
       // Album = playlist title, track number = position inside the playlist.
       // --parse-metadata syntax is FROM:TO
       args.push('--parse-metadata', '%(playlist_title)s:%(album)s', '--parse-metadata', '%(playlist_index)s:%(track_number)s');
@@ -269,7 +333,9 @@ function formatCount(n) {
 
 module.exports = {
   AUDIO_FORMATS, VIDEO_FORMATS, getAudioFormat, getVideoFormat,
-  detectUrlKind, isValidUrl, resolveKind,
+  detectUrlKind, isValidUrl, resolveKind, parseUrlList,
+  DEFAULT_OUTPUT_TEMPLATE, DEFAULT_PLAYLIST_OUTPUT_TEMPLATE, sanitizeOutputTemplate,
+  parseDeepLinkUrl,
   buildPreviewArgs, formatSelector, buildDownloadArgs, supportsThumbnailEmbed,
   parseProgressLine, parsePlaylistLine, parseDestination, isPostProcessing,
   normalizePlaylistEntry, normalizeVideoInfo,

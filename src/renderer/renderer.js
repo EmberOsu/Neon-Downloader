@@ -85,6 +85,9 @@ async function loadSettings() {
   $('#setAutostart').checked = !!state.settings.autostart;
   $('#setMinimizeToTray').checked = !!state.settings.minimizeToTray;
   $('#setStartMinimized').checked = !!state.settings.startMinimized;
+  $('#setClipboardWatch').checked = state.settings.clipboardWatch !== false;
+  $('#setOutputTemplate').value = state.settings.outputTemplate || '%(title)s.%(ext)s';
+  $('#setPlaylistTemplate').value = state.settings.playlistOutputTemplate || '%(playlist_title)s/%(title)s.%(ext)s';
   $('#cookiesPathLabel').textContent = state.settings.cookiesFile || 'Keine – für Altersfreigabe / Premium-Inhalte';
   fillFormatSelects();
 }
@@ -172,6 +175,45 @@ $$('.media-kind button').forEach(b => b.addEventListener('click', () => {
   syncFormatButtons();
 }));
 
+/* ---------- Filename templates ---------- */
+const TEMPLATE_VARS = ['%(title)s', '%(uploader)s', '%(artist)s', '%(album)s', '%(playlist_title)s', '%(playlist_index)s', '%(upload_date)s', '%(resolution)s', '%(duration)s', '%(ext)s'];
+(function buildTemplateChips() {
+  const row = $('#templateChips');
+  row.innerHTML = TEMPLATE_VARS.map(v => `<button type="button" class="chip" data-var="${v}">${escapeHtml(v)}</button>`).join('');
+  row.querySelectorAll('.chip').forEach(chip => chip.addEventListener('click', () => {
+    const target = [$('#setOutputTemplate'), $('#setPlaylistTemplate')].includes(document.activeElement) ? document.activeElement : $('#setOutputTemplate');
+    const start = target.selectionStart ?? target.value.length, end = target.selectionEnd ?? target.value.length;
+    target.value = target.value.slice(0, start) + chip.dataset.var + target.value.slice(end);
+    target.focus();
+    target.setSelectionRange(start + chip.dataset.var.length, start + chip.dataset.var.length);
+  }));
+})();
+const TEMPLATE_PRESETS = {
+  title: { single: '%(title)s.%(ext)s', playlist: '%(playlist_title)s/%(title)s.%(ext)s' },
+  'artist-title': { single: '%(uploader)s - %(title)s.%(ext)s', playlist: '%(playlist_title)s/%(uploader)s - %(title)s.%(ext)s' },
+  dated: { single: '%(upload_date>%Y-%m-%d)s - %(title)s.%(ext)s', playlist: '%(playlist_title)s/%(upload_date>%Y-%m-%d)s - %(title)s.%(ext)s' },
+};
+async function saveTemplates() {
+  await saveSettings({ outputTemplate: $('#setOutputTemplate').value, playlistOutputTemplate: $('#setPlaylistTemplate').value });
+  // Show the effective (sanitized) values the main process stored.
+  $('#setOutputTemplate').value = state.settings.outputTemplate || '%(title)s.%(ext)s';
+  $('#setPlaylistTemplate').value = state.settings.playlistOutputTemplate || '%(playlist_title)s/%(title)s.%(ext)s';
+}
+$('#setOutputTemplate').addEventListener('change', saveTemplates);
+$('#setPlaylistTemplate').addEventListener('change', saveTemplates);
+$$('[data-preset]').forEach(btn => btn.addEventListener('click', () => {
+  const p = TEMPLATE_PRESETS[btn.dataset.preset];
+  if (!p) return;
+  $('#setOutputTemplate').value = p.single;
+  $('#setPlaylistTemplate').value = p.playlist;
+  saveTemplates();
+}));
+$('#setClipboardWatch').addEventListener('change', e => saveSettings({ clipboardWatch: e.target.checked }));
+$('#btnTestDeepLink').addEventListener('click', () => {
+  window.neon.openExternal('neon-downloader://download?url=' + encodeURIComponent('https://www.youtube.com/watch?v=dQw4w9WgXcQ'));
+  toast('Deep Link geöffnet – die App sollte die Vorschau laden.', 'info');
+});
+
 /* ---------- Preview options (live into settings) ---------- */
 $('#optEmbedMetadata').addEventListener('change', async e => { await saveSettings({ embedMetadata: e.target.checked }); });
 $('#optEmbedThumbnail').addEventListener('change', async e => { await saveSettings({ embedThumbnail: e.target.checked }); });
@@ -190,6 +232,74 @@ $('#btnPaste').addEventListener('click', async () => {
 });
 $('#urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') loadPreview(); });
 $('#btnPreview').addEventListener('click', loadPreview);
+
+/* ---------- Batch (multiple URLs) ---------- */
+const YT_URL_RE = /^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i;
+function extractBatchUrls(text) {
+  const urls = [], seen = new Set();
+  for (const rawLine of String(text || '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const m = line.match(/https?:\/\/[^\s<>"')\]]+/i);
+    if (!m) continue;
+    const url = m[0].replace(/[.,;]+$/, '');
+    if (YT_URL_RE.test(url) && !seen.has(url)) { seen.add(url); urls.push(url); }
+  }
+  return urls;
+}
+function updateBatchInfo() {
+  const urls = extractBatchUrls($('#batchInput').value);
+  $('#batchInfo').textContent = urls.length ? `${urls.length} gültige URL${urls.length === 1 ? '' : 's'}` : '';
+  return urls;
+}
+$('#batchInput').addEventListener('input', updateBatchInfo);
+$('#btnClearBatch').addEventListener('click', () => { $('#batchInput').value = ''; updateBatchInfo(); });
+$('#btnImportUrls').addEventListener('click', async () => {
+  const file = await window.neon.pickFile([{ name: 'Textdateien', extensions: ['txt', 'csv', 'log', 'md'] }]);
+  if (!file) return;
+  const content = await window.neon.readTextFile(file);
+  if (content == null) { toast('Datei konnte nicht gelesen werden (max. 1 MB, nur Text).', 'error'); return; }
+  const current = $('#batchInput').value.trim();
+  $('#batchInput').value = current ? `${current}\n${content.trim()}` : content.trim();
+  const n = updateBatchInfo().length;
+  toast(`Datei importiert – ${n} gültige URL${n === 1 ? '' : 's'} im Feld.`, 'success');
+});
+let batchBusy = false;
+$('#btnBatchDownload').addEventListener('click', async () => {
+  if (batchBusy) return;
+  const urls = updateBatchInfo();
+  if (!urls.length) { toast('Bitte mindestens eine gültige YouTube-URL eingeben.', 'error'); return; }
+  batchBusy = true;
+  setStatus(`Batch wird vorbereitet (${urls.length} URLs) …`);
+  try {
+    const result = await window.neon.enqueueBatch({ urls, mode: state.mode, mediaKind: state.mediaKind, formatId: state.formatId });
+    if (result.added.length) toast(`${result.added.length} Download${result.added.length === 1 ? '' : 's'} zur Warteschlange hinzugefügt.`, 'success');
+    if (result.failed.length) {
+      toast(`${result.failed.length} URL${result.failed.length === 1 ? '' : 's'} fehlgeschlagen: ${result.failed[0].error}`, 'error');
+      $('#batchInput').value = result.failed.map(f => f.url).join('\n');
+      updateBatchInfo();
+    } else {
+      $('#batchInput').value = '';
+      updateBatchInfo();
+    }
+    setStatus('Batch übernommen.');
+    await refreshJobs();
+  } catch (err) {
+    toast(`Batch fehlgeschlagen: ${err.message}`, 'error');
+  } finally { batchBusy = false; }
+});
+
+/* ---------- External URLs (deep link + clipboard) ---------- */
+function adoptExternalUrl(url, { fromClipboard = false } = {}) {
+  if (!url) return;
+  if (fromClipboard && (document.activeElement === $('#urlInput') || document.activeElement === $('#batchInput'))) return; // user is editing
+  $$('.tab').find(b => b.dataset.tab === 'download')?.click();
+  $('#urlInput').value = url;
+  toast(fromClipboard ? 'URL aus der Zwischenablage übernommen.' : 'URL per Deep Link übernommen.');
+  loadPreview();
+}
+window.neon.on('url:external', ({ url } = {}) => adoptExternalUrl(url));
+window.neon.on('clipboard:url', ({ url } = {}) => adoptExternalUrl(url, { fromClipboard: true }));
 
 async function loadPreview() {
   const url = $('#urlInput').value.trim();

@@ -5,15 +5,38 @@ const fs = require('fs');
 const https = require('https');
 const { spawn } = require('child_process');
 const { DownloadEngine } = require('./src/main/engine');
-const { AUDIO_FORMATS, VIDEO_FORMATS } = require('./src/downloader');
+const { AUDIO_FORMATS, VIDEO_FORMATS, parseUrlList, parseDeepLinkUrl, DEFAULT_OUTPUT_TEMPLATE, DEFAULT_PLAYLIST_OUTPUT_TEMPLATE } = require('./src/downloader');
 const { LATEST_RELEASE_URL, isNewerVersion, pickInstallerAsset } = require('./src/update');
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 
+// Register the custom protocol so other apps / browser bookmarks can hand
+// URLs to Neon Downloader: neon-downloader://download?url=<encoded URL>
+try {
+  if (app.isPackaged) app.setAsDefaultProtocolClient('neon-downloader');
+  else app.setAsDefaultProtocolClient('neon-downloader', process.execPath, [path.resolve(process.argv[1] || '.')]);
+} catch {}
+
+function handleDeepLink(arg) {
+  const url = parseDeepLinkUrl(arg);
+  if (!url) return;
+  log(`Deep Link empfangen: ${url.slice(0, 120)}`);
+  if (win && !win.isDestroyed() && win.webContents.isLoadingMainFrame() === false) {
+    showWindow();
+    win.webContents.send('url:external', { url });
+  } else {
+    pendingDeepLinkUrl = url;
+  }
+}
+
 let win = null;
 let engine = null;
 let pendingUpdate = null; // latest GitHub release info with an installer asset
+let pendingDeepLinkUrl = null; // neon-downloader:// URL received before the window was ready
+let clipboardTimer = null;
+let lastClipboardText = null;
+let lastClipboardSentUrl = null;
 
 function storePath(name) { return path.join(app.getPath('userData'), name); }
 
@@ -66,6 +89,9 @@ function defaultSettings() {
     cookiesFile: '',
     checkToolsOnStart: true,
     theme: 'dark',
+    outputTemplate: DEFAULT_OUTPUT_TEMPLATE,
+    playlistOutputTemplate: DEFAULT_PLAYLIST_OUTPUT_TEMPLATE,
+    clipboardWatch: true,
   };
 }
 
@@ -162,6 +188,29 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'src', 'renderer', 'index.html'));
   win.webContents.on('did-fail-load', (_e, code, desc) => { console.error('did-fail-load', code, desc); log(`did-fail-load ${code} ${desc}`); });
+  win.webContents.once('did-finish-load', () => {
+    if (pendingDeepLinkUrl) { const url = pendingDeepLinkUrl; pendingDeepLinkUrl = null; win.webContents.send('url:external', { url }); }
+  });
+}
+
+// Poll the clipboard for YouTube URLs and forward new ones to the renderer.
+// The renderer decides whether to act (e.g. it skips auto-loading while the
+// URL input itself is being edited).
+function startClipboardWatch() {
+  if (clipboardTimer) return;
+  clipboardTimer = setInterval(() => {
+    try {
+      if (!win || win.isDestroyed()) return;
+      if (loadJson('settings.json', defaultSettings()).clipboardWatch === false) return;
+      const text = clipboard.readText() || '';
+      if (text === lastClipboardText) return;
+      lastClipboardText = text;
+      const { urls } = parseUrlList(text);
+      const fresh = urls.find(u => u !== lastClipboardSentUrl);
+      if (fresh) { lastClipboardSentUrl = fresh; win.webContents.send('clipboard:url', { url: fresh }); }
+      else if (!text.trim()) lastClipboardSentUrl = null;
+    } catch {}
+  }, 2000);
 }
 
 /* ---------- Updates (GitHub Releases) ---------- */
@@ -210,8 +259,12 @@ function downloadUpdate(url, dest, onProgress) {
   });
 }
 
-app.on('before-quit', () => { isQuitting = true; });
-app.on('second-instance', () => showWindow());
+app.on('before-quit', () => { isQuitting = true; if (clipboardTimer) { clearInterval(clipboardTimer); clipboardTimer = null; } });
+app.on('second-instance', (_e, argv) => {
+  const link = (argv || []).find(a => typeof a === 'string' && a.startsWith('neon-downloader://'));
+  if (link) handleDeepLink(link); else showWindow();
+});
+app.on('open-url', (e, url) => { e.preventDefault(); handleDeepLink(url); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (!win) createWindow(); });
 
@@ -235,6 +288,7 @@ app.whenReady().then(() => {
   createWindow();
   syncTray();
   registerIpc();
+  startClipboardWatch();
   // Silent update check shortly after startup; renderer shows the badge.
   setTimeout(async () => {
     try { const info = await checkForUpdate(); if (info.available && win && !win.isDestroyed()) win.webContents.send('update:available', info); }
@@ -265,9 +319,17 @@ function registerIpc() {
     return r.canceled ? null : r.filePaths[0];
   });
   ipcMain.handle('clipboard:read', () => { try { return clipboard.readText() || ''; } catch { return ''; } });
+  ipcMain.handle('file:read-text', (_e, p) => {
+    try {
+      if (typeof p !== 'string' || !fs.existsSync(p)) return null;
+      const st = fs.statSync(p);
+      if (!st.isFile() || st.size > 1024 * 1024) return null; // 1 MB cap for URL lists
+      return fs.readFileSync(p, 'utf8');
+    } catch { return null; }
+  });
   ipcMain.handle('shell:open-path', (_e, p) => { if (!p || typeof p !== 'string' || !fs.existsSync(p)) return 'Datei nicht gefunden.'; return shell.openPath(p); });
   ipcMain.handle('shell:show-item', (_e, p) => { if (p && typeof p === 'string' && fs.existsSync(p)) shell.showItemInFolder(p); });
-  ipcMain.handle('shell:open-external', (_e, url) => { if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url); });
+  ipcMain.handle('shell:open-external', (_e, url) => { if (typeof url === 'string' && /^(https?:|neon-downloader:\/\/)/i.test(url)) shell.openExternal(url); });
 
   ipcMain.handle('update:check', () => checkForUpdate());
   ipcMain.handle('update:download', async () => {
@@ -309,6 +371,15 @@ function registerIpc() {
     const job = engine.enqueue({ ...payload, settings, outputDir });
     log(`Job hinzugefügt: ${job.kind}/${job.mediaKind}/${job.formatId} → ${job.outputDir}`);
     return job.id;
+  });
+  ipcMain.handle('download:enqueue-batch', async (_e, { urls, mode, mediaKind, formatId } = {}) => {
+    const settings = migrateSettings(loadJson('settings.json', defaultSettings()));
+    const outputDir = mediaKind === 'video'
+      ? (settings.videoOutputDir || settings.outputDir)
+      : (settings.audioOutputDir || settings.outputDir);
+    const result = await engine.enqueueBatch({ urls, mode, mediaKind, formatId, settings, outputDir });
+    log(`Batch: ${result.added.length} hinzugefügt, ${result.failed.length} fehlgeschlagen.`);
+    return result;
   });
   ipcMain.handle('download:cancel', (_e, id) => engine.cancel(id));
   ipcMain.handle('download:remove', (_e, id) => engine.remove(id));

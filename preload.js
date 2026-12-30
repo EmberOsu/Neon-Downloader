@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('neon', {
   pickDir: (initial) => ipcRenderer.invoke('dialog:pick-dir', initial),
   pickFile: (filters) => ipcRenderer.invoke('dialog:pick-file', filters),
   readClipboard: () => ipcRenderer.invoke('clipboard:read'),
+  readTextFile: (p) => ipcRenderer.invoke('file:read-text', p),
   openPath: (p) => ipcRenderer.invoke('shell:open-path', p),
   showItem: (p) => ipcRenderer.invoke('shell:show-item', p),
   openExternal: (url) => ipcRenderer.invoke('shell:open-external', url),
@@ -24,6 +25,7 @@ contextBridge.exposeInMainWorld('neon', {
 
   fetchPreview: (url, mode) => ipcRenderer.invoke('preview:fetch', { url, mode }),
   enqueue: (payload) => ipcRenderer.invoke('download:enqueue', payload),
+  enqueueBatch: (payload) => ipcRenderer.invoke('download:enqueue-batch', payload),
   cancelDownload: (id) => ipcRenderer.invoke('download:cancel', id),
   removeDownload: (id) => ipcRenderer.invoke('download:remove', id),
   clearFinished: () => ipcRenderer.invoke('download:clear-finished'),
@@ -39,7 +41,7 @@ contextBridge.exposeInMainWorld('neon', {
   debugOpen: () => ipcRenderer.invoke('debug:open'),
 
   on: (channel, listener) => {
-    const allowed = ['download:changed', 'download:progress', 'tools:progress', 'update:progress', 'update:available'];
+    const allowed = ['download:changed', 'download:progress', 'tools:progress', 'update:progress', 'update:available', 'url:external', 'clipboard:url'];
     if (!allowed.includes(channel)) return () => {};
     const handler = (_e, data) => listener(data);
     ipcRenderer.on(channel, handler);

@@ -107,3 +107,10 @@
 - UI-Politur: Karten-Schatten, aktiver Tab mit Gradient/Glow, Hover-Zustände (Format-Karten, Playlist, Queue, Settings), `queued`-Status, gestrichelte Leerzustände, Focus-Ringe, `prefers-reduced-motion`.
 - Einstellungen: mehr Abstand unter der Überschrift, Update-Bereich nur noch „Aktuelle Version" (Status-Zeile nur bei Update/Fehler).
 - Tests: 26/26 Unit-Tests.
+
+## Feature 1.2.0 (2026-12-30): Batch-URLs, Dateiname-Templates, URL-Übernahme
+
+- **Mehrere URLs auf einmal:** Batch-Karte mit Mehrzeilen-Feld + Datei-Import (`.txt`/`.csv`/`.log`/`.md`, max. 1 MB, via `file:read-text`). `parseUrlList()` in `src/downloader.js` extrahiert URLs aus Zeilen/Text, deduped, überspringt `#`-Kommentare. Neuer IPC `download:enqueue-batch` → `engine.enqueueBatch()`: Vorschau pro URL, Job mit echtem Titel/Thumbnail; fehlgeschlagene URLs bleiben im Feld zur Wiederholung.
+- **Bearbeitbares Dateiname-Template:** Einstellungen → „Dateinamen (Template)“: getrennt für Einzel-/Playlist-Downloads, Variablen-Chips (Klick = Einfügen an Cursor), Presets (Nur Titel / Künstler – Titel / Datum / Titel). `sanitizeOutputTemplate()` validiert (Placeholder Pflicht, `%(ext)s` wird ergänzt, `..`/Drive-Präfix abgelehnt); `buildDownloadArgs()` nutzt die Templates statt hartkodierter Werte.
+- **URL-Übernahme ohne Copy-Paste:** Deep Link `neon-downloader://download?url=<kodiert>` (Protokoll in `package.json` build + `setAsDefaultProtocolClient`, `second-instance`/`open-url`, Pending-Queue bis `did-finish-load`, Test-Button in den Einstellungen) sowie Clipboard-Überwachung (2 s-Polling im Main-Prozess, `clipboardWatch`-Schalter, `clipboard:url`-Event; Renderer überspringt, wenn der Nutzer gerade tippt).
+- Version auf 1.2.0 angehoben. Tests: 31/31 (5 neue in `tests/features.test.js`), `npm run check` OK.
