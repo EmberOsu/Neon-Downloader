@@ -64,10 +64,10 @@ function downloadFile(url, dest, onProgress) {
     const file = fs.createWriteStream(tmp);
     const req = https.get(url, { headers: { 'User-Agent': 'Neon-Downloader/1.0' } }, res => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        file.close(); fs.unlinkSync(tmp);
+        file.close(); try { fs.unlinkSync(tmp); } catch {}
         return downloadFile(res.headers.location, dest, onProgress).then(resolve, reject);
       }
-      if (res.statusCode !== 200) { file.close(); fs.unlinkSync(tmp); return reject(new Error(`Download fehlgeschlagen (HTTP ${res.statusCode})`)); }
+      if (res.statusCode !== 200) { file.close(); try { fs.unlinkSync(tmp); } catch {} return reject(new Error(`Download fehlgeschlagen (HTTP ${res.statusCode})`)); }
       const total = parseInt(res.headers['content-length'] || '0', 10);
       let received = 0;
       res.on('data', chunk => {
@@ -161,6 +161,7 @@ class DownloadEngine {
     if (kind === 'playlist') {
       const entriesRaw = Array.isArray(info.entries) ? info.entries : [];
       const entries = entriesRaw.map((e, i) => normalizePlaylistEntry(e, i)).filter(Boolean);
+      if (!entries.length) throw new Error('Keine Einträge in dieser Playlist gefunden.');
       return {
         kind: 'playlist',
         id: info.id || null,
@@ -177,6 +178,11 @@ class DownloadEngine {
   }
 
   enqueue({ url, kind, mediaKind, formatId, settings, playlistItems, playlistTitle, title, thumb }) {
+    const outputDir = settings && settings.outputDir;
+    if (!isValidUrl(url)) throw new Error('Bitte eine gültige YouTube-URL eingeben.');
+    if (!['video', 'playlist'].includes(kind)) throw new Error('Unbekannter Download-Typ.');
+    if (!['audio', 'video'].includes(mediaKind)) throw new Error('Unbekannter Medientyp.');
+    if (!outputDir) throw new Error('Kein Zielordner festgelegt. Bitte in den Einstellungen einen Ordner wählen.');
     const id = `job-${Date.now()}-${++this.jobSeq}`;
     const job = {
       id, url, kind, mediaKind, formatId, settings: settings || {},
@@ -184,7 +190,7 @@ class DownloadEngine {
       title: title || url, thumb: thumb || null,
       status: 'queued', percent: 0, speed: null, eta: null, size: null,
       playlistIndex: null, playlistTotal: null, currentFile: null,
-      error: null, createdAt: Date.now(), outputDir: (settings && settings.outputDir) || null,
+      error: null, createdAt: Date.now(), outputDir,
     };
     this.jobs.set(id, job);
     this.queue.push(id);
@@ -204,21 +210,25 @@ class DownloadEngine {
       const job = this.jobs.get(id);
       if (!job || job.status !== 'queued') continue;
       this.startJob(job).catch(err => {
-        job.status = 'error'; job.error = err.message;
+        job.status = 'error';
+        job.error = err && err.code === 'ENOENT'
+          ? 'yt-dlp wurde nicht gefunden. Bitte in den Einstellungen installieren.'
+          : (err && err.message) || 'Unbekannter Fehler beim Starten.';
         this.send('download:changed', this.snapshot());
       });
     }
   }
 
   async startJob(job) {
-    job.status = 'downloading'; job.startedAt = Date.now();
-    this.runningCount++;
-    this.send('download:changed', this.snapshot());
-
+    // Tool check BEFORE taking a slot: a throw here must not leak runningCount.
     const { ytDlp, ffmpeg } = this.paths();
     if (!fs.existsSync(ytDlp) && ytDlp !== 'yt-dlp') {
       throw new Error('yt-dlp fehlt. Bitte in den Einstellungen installieren.');
     }
+    job.status = 'downloading'; job.startedAt = Date.now();
+    this.runningCount++;
+    this.send('download:changed', this.snapshot());
+    try {
     const settings = { ...job.settings, ffmpegPath: ffmpeg !== 'ffmpeg' ? ffmpeg : '' };
     const runAttempt = (playerClientFallback) => new Promise((resolve, reject) => {
       const args = buildDownloadArgs({
@@ -252,7 +262,6 @@ class DownloadEngine {
       child.on('close', code => { this.active.delete(job.id); if (stdoutBuf.trim()) handleLine(stdoutBuf); resolve({ code, stderrTail }); });
     });
 
-    try {
       let { code, stderrTail } = await runAttempt(false);
       // HTTP 403: YouTube blocked the media URL from the default player
       // client. Retry once extracting via web/ios clients before failing.

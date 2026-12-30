@@ -165,7 +165,7 @@ function buildDownloadArgs({ url, kind, mediaKind, formatId, outputDir, settings
 
 // ---------- stdout parsing ----------
 
-const PROGRESS_RE = /^\[download\]\s+([\d.]+)%\s+of\s+(.+?)\s+at\s+(.+?)\s+ETA\s+([\d:]+)/;
+const PROGRESS_RE = /^\[download\]\s+([\d.]+)%\s+of\s+(.+?)\s+at\s+(.+?)\s+ETA\s+([^\r\n]+)/;
 const PLAYLIST_RE = /^\[playlist\]\s+Downloading video (\d+) of (\d+)/;
 const DESTINATION_RE = /^\[download\]\s+Destination:\s+(.+)$/;
 const MERGE_RE = /^Merging formats into ['"](.+?)['"]/;
@@ -179,7 +179,8 @@ const FILENAME_RE = /^\[download\]\s+(.+?):\s+[\d.]+%/;
 function parseProgressLine(line) {
   const m = String(line || '').trim().match(PROGRESS_RE);
   if (!m) return null;
-  return { percent: parseFloat(m[1]), size: m[2].trim(), speed: m[3].trim(), eta: m[4].trim() };
+  const clean = v => { const t = String(v).trim(); return t && !t.toLowerCase().startsWith('unknown') ? t : null; };
+  return { percent: parseFloat(m[1]), size: clean(m[2]), speed: clean(m[3]), eta: clean(m[4]) };
 }
 
 function parsePlaylistLine(line) {
@@ -206,7 +207,12 @@ function isPostProcessing(line) { return POST_RE.test(String(line || '').trim())
 /** Normalize a flat-playlist JSON entry into a UI-friendly shape. */
 function normalizePlaylistEntry(entry, index) {
   if (!entry || typeof entry !== 'object') return null;
-  const id = entry.id || (entry.url ? String(entry.url).split('v=')[1]?.split('&')[0] : null);
+  let id = entry.id || null;
+  if (!id && entry.url) {
+    const u = String(entry.url);
+    id = u.includes('v=') ? u.split('v=')[1]?.split('&')[0] : null;
+    if (!id) { const m = u.match(/youtu\.be\/([^/?#&]+)/); if (m) id = m[1]; }
+  }
   if (!id) return null;
   return {
     index: index + 1,
@@ -215,7 +221,7 @@ function normalizePlaylistEntry(entry, index) {
     url: `https://www.youtube.com/watch?v=${id}`,
     duration: typeof entry.duration === 'number' ? entry.duration : null,
     uploader: entry.uploader || entry.channel || null,
-    thumbnail: entry.thumbnails?.[0]?.url || (entry.thumbnail || null),
+    thumbnail: entry.thumbnails?.slice(-1)[0]?.url || entry.thumbnail || null,
   };
 }
 
@@ -240,7 +246,7 @@ function normalizeVideoInfo(info) {
 }
 
 function formatDuration(sec) {
-  if (sec == null || !Number.isFinite(sec)) return '—';
+  if (sec == null || !Number.isFinite(sec) || sec < 0) return '—';
   sec = Math.round(sec);
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
@@ -249,12 +255,13 @@ function formatDuration(sec) {
 
 function formatUploadDate(yyyymmdd) {
   if (!yyyymmdd || !/^\d{8}$/.test(String(yyyymmdd))) return null;
-  const y = yyyymmdd.slice(0, 4), mo = yyyymmdd.slice(4, 6), d = yyyymmdd.slice(6, 8);
-  return `${d}.${mo}.${y}`;
+  const y = parseInt(yyyymmdd.slice(0, 4), 10), mo = parseInt(yyyymmdd.slice(4, 6), 10), d = parseInt(yyyymmdd.slice(6, 8), 10);
+  if (y < 1900 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  return `${String(d).padStart(2, '0')}.${String(mo).padStart(2, '0')}.${y}`;
 }
 
 function formatCount(n) {
-  if (n == null) return null;
+  if (n == null || !Number.isFinite(n) || n < 0) return null;
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace('.', ',')} Mio.`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace('.', ',')} Tsd.`;
   return String(n);

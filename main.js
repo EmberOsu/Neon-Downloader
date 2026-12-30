@@ -186,7 +186,7 @@ function registerIpc() {
     return r.canceled ? null : r.filePaths[0];
   });
   ipcMain.handle('clipboard:read', () => { try { return clipboard.readText() || ''; } catch { return ''; } });
-  ipcMain.handle('shell:open-path', (_e, p) => { if (p && typeof p === 'string') shell.openPath(p); });
+  ipcMain.handle('shell:open-path', (_e, p) => { if (!p || typeof p !== 'string' || !fs.existsSync(p)) return 'Datei nicht gefunden.'; return shell.openPath(p); });
   ipcMain.handle('shell:show-item', (_e, p) => { if (p && typeof p === 'string' && fs.existsSync(p)) shell.showItemInFolder(p); });
   ipcMain.handle('shell:open-external', (_e, url) => { if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url); });
 
@@ -197,7 +197,11 @@ function registerIpc() {
     const dir = path.join(app.getPath('userData'), 'updates');
     fs.mkdirSync(dir, { recursive: true });
     const dest = path.join(dir, path.basename(pendingUpdate.assetName));
-    return downloadUpdate(pendingUpdate.downloadUrl, dest, (percent) => send('update:progress', { percent }));
+    const tmp = `${dest}.download`;
+    try { fs.unlinkSync(tmp); } catch {}
+    await downloadUpdate(pendingUpdate.downloadUrl, tmp, (percent) => send('update:progress', { percent }));
+    fs.renameSync(tmp, dest); // only complete installers reach the final name
+    return dest;
   });
   ipcMain.handle('update:install', (_e, filePath) => {
     const updatesDir = path.resolve(path.join(app.getPath('userData'), 'updates'));

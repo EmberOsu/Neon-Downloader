@@ -124,8 +124,9 @@ $('#setPlaylistSubfolder').addEventListener('change', e => saveSettings({ playli
 $('#setCheckTools').addEventListener('change', e => saveSettings({ checkToolsOnStart: e.target.checked }));
 
 /* ---------- Format picker ---------- */
-function syncFormatButtons() {
+function syncFormatButtons(preserveFormat = false) {
   $$('.media-kind button').forEach(b => b.classList.toggle('active', b.dataset.kind === state.mediaKind));
+  if (preserveFormat) { renderFormatGrid(state.mediaKind === 'audio' ? state.formats.audio : state.formats.video, f => state.mediaKind === 'audio' ? `${f.format === 'mp3' ? '320 kbps' : f.format === 'flac' || f.format === 'wav' ? 'Verlustfrei' : 'Beste Qualität'} · Metadaten + Thumbnail` : `${f.container.toUpperCase()} · Kapitel + Metadaten eingebettet`); return; }
   if (state.mediaKind === 'audio') {
     state.formatId = state.settings?.audioFormatId || 'mp3-320';
     renderFormatGrid(state.formats.audio, f => `${f.format === 'mp3' ? '320 kbps' : f.format === 'flac' || f.format === 'wav' ? 'Verlustfrei' : 'Beste Qualität'} · Metadaten + Thumbnail`);
@@ -143,7 +144,7 @@ function renderFormatGrid(list, hintFn) {
   $$('#formatGrid .format-card').forEach(card => card.addEventListener('click', () => {
     state.formatId = card.dataset.format;
     if (state.mediaKind === 'audio') saveSettings({ audioFormatId: state.formatId }); else saveSettings({ videoFormatId: state.formatId });
-    syncFormatButtons();
+    syncFormatButtons(true); // preserve: state.settings is updated asynchronously
   }));
 }
 $$('.media-kind button').forEach(b => b.addEventListener('click', () => {
@@ -153,10 +154,10 @@ $$('.media-kind button').forEach(b => b.addEventListener('click', () => {
 }));
 
 /* ---------- Preview options (live into settings) ---------- */
-$('#optEmbedMetadata').addEventListener('change', e => saveSettings({ embedMetadata: e.target.checked }));
-$('#optEmbedThumbnail').addEventListener('change', e => saveSettings({ embedThumbnail: e.target.checked }));
-$('#optPlaylistSubfolder').addEventListener('change', e => saveSettings({ playlistSubfolder: e.target.checked }));
-$('#optSponsorBlock').addEventListener('change', e => saveSettings({ sponsorBlock: e.target.checked }));
+$('#optEmbedMetadata').addEventListener('change', async e => { await saveSettings({ embedMetadata: e.target.checked }); });
+$('#optEmbedThumbnail').addEventListener('change', async e => { await saveSettings({ embedThumbnail: e.target.checked }); });
+$('#optPlaylistSubfolder').addEventListener('change', async e => { await saveSettings({ playlistSubfolder: e.target.checked }); });
+$('#optSponsorBlock').addEventListener('change', async e => { await saveSettings({ sponsorBlock: e.target.checked }); });
 
 /* ---------- URL / preview ---------- */
 $$('.segmented[data-mode] button, .segmented button[data-mode]').forEach(b => b.addEventListener('click', () => {
@@ -207,7 +208,7 @@ function showPreview(p) {
     $('#previewExtra').textContent = 'Wähle unten die gewünschten Titel aus – oder lade alles auf einmal.';
     const thumb = $('#previewThumb');
     if (p.thumbnail) { thumb.src = p.thumbnail; thumb.hidden = false; } else thumb.hidden = true;
-    state.playlistSelected = new Set(p.entries.map(e => e.id));
+    state.playlistSelected = new Set(p.entries.map(e => e.index)); // keyed by position: playlists can repeat the same video id
     renderPlaylistList();
     $('#playlistCard').hidden = false;
   } else {
@@ -242,19 +243,19 @@ function renderPlaylistList() {
   const shown = entries.slice(0, plRenderCount);
   const list = $('#playlistList');
   list.innerHTML = shown.map(e => `
-    <div class="pl-row ${state.playlistSelected.has(e.id) ? '' : 'unchecked'}" data-id="${e.id}">
-      <input type="checkbox" ${state.playlistSelected.has(e.id) ? 'checked' : ''} aria-label="${escapeHtml(e.title)} auswählen">
+    <div class="pl-row ${state.playlistSelected.has(e.index) ? '' : 'unchecked'}" data-index="${e.index}">
+      <input type="checkbox" ${state.playlistSelected.has(e.index) ? 'checked' : ''} aria-label="${escapeHtml(e.title)} auswählen">
       <span class="pl-idx">${e.index}.</span>
       ${e.thumbnail ? `<img src="${escapeHtml(e.thumbnail)}" alt="" loading="lazy">` : '<span class="q-thumb"></span>'}
       <span class="pl-main"><span class="pl-title">${escapeHtml(e.title)}</span><span class="pl-sub">${escapeHtml(e.uploader || 'YouTube')}</span></span>
       <span class="pl-dur">${fmtDur(e.duration)}</span>
     </div>`).join('') + (entries.length > shown.length
     ? `<div class="pl-row" style="justify-content:center;color:var(--muted);font-size:12.5px">… weitere ${entries.length - shown.length} Einträge – weiter scrollen zum Laden</div>` : '');
-  list.querySelectorAll('.pl-row[data-id]').forEach(row => {
+  list.querySelectorAll('.pl-row[data-index]').forEach(row => {
     const cb = row.querySelector('input[type="checkbox"]');
     cb.addEventListener('change', () => {
-      const id = row.dataset.id;
-      if (cb.checked) state.playlistSelected.add(id); else state.playlistSelected.delete(id);
+      const idx = Number(row.dataset.index);
+      if (cb.checked) state.playlistSelected.add(idx); else state.playlistSelected.delete(idx);
       row.classList.toggle('unchecked', !cb.checked);
       updatePlaylistInfo(); updateDownloadSummary();
     });
@@ -273,9 +274,9 @@ $('#playlistList').addEventListener('scroll', e => {
   }
 });
 $('#playlistFilter').addEventListener('input', () => { plRenderCount = PL_CHUNK; renderPlaylistList(); });
-$('#btnSelectAll').addEventListener('click', () => { state.playlistSelected = new Set(state.preview.entries.map(e => e.id)); plRenderCount = PL_CHUNK; renderPlaylistList(); updateDownloadSummary(); });
+$('#btnSelectAll').addEventListener('click', () => { state.playlistSelected = new Set(state.preview.entries.map(e => e.index)); plRenderCount = PL_CHUNK; renderPlaylistList(); updateDownloadSummary(); });
 $('#btnSelectNone').addEventListener('click', () => { state.playlistSelected.clear(); plRenderCount = PL_CHUNK; renderPlaylistList(); updateDownloadSummary(); });
-$('#btnSelectVisible').addEventListener('click', () => { filteredEntries().forEach(e => state.playlistSelected.add(e.id)); renderPlaylistList(); updateDownloadSummary(); });
+$('#btnSelectVisible').addEventListener('click', () => { filteredEntries().forEach(e => state.playlistSelected.add(e.index)); renderPlaylistList(); updateDownloadSummary(); });
 
 /* ---------- Download ---------- */
 function updateDownloadSummary() {
@@ -287,8 +288,11 @@ function updateDownloadSummary() {
     el.textContent = `1 Video · ${state.mediaKind === 'audio' ? 'Audio' : 'Video'} · ${state.formatId}`;
   }
 }
+let enqueueBusy = false;
 async function enqueueCurrent() {
+  if (enqueueBusy) return; // guard against double-clicks enqueuing twice
   if (!state.preview) { toast('Zuerst eine Vorschau laden.', 'error'); return; }
+  enqueueBusy = true;
   const payload = {
     url: $('#urlInput').value.trim(), kind: state.preview.kind,
     mediaKind: state.mediaKind, formatId: state.formatId,
@@ -297,17 +301,22 @@ async function enqueueCurrent() {
     thumb: state.preview.kind === 'playlist' ? state.preview.thumbnail : state.preview.video.thumbnail,
   };
   if (state.preview.kind === 'playlist') {
-    const selected = state.preview.entries.filter(e => state.playlistSelected.has(e.id));
+    const selected = state.preview.entries.filter(e => state.playlistSelected.has(e.index));
     if (!selected.length) { toast('Keine Titel ausgewählt.', 'error'); return; }
     // yt-dlp expects 1-based playlist positions
     payload.playlistItems = selected.map(e => e.index);
   }
-  const id = await window.neon.enqueue(payload);
-  toast(state.preview.kind === 'playlist'
-    ? `${payload.playlistItems.length} Titel zur Warteschlange hinzugefügt.`
-    : 'Download zur Warteschlange hinzugefügt.', 'success');
-  setStatus('Download gestartet …');
-  return id;
+  try {
+    const id = await window.neon.enqueue(payload);
+    toast(state.preview.kind === 'playlist'
+      ? `${payload.playlistItems.length} Titel zur Warteschlange hinzugefügt.`
+      : 'Download zur Warteschlange hinzugefügt.', 'success');
+    setStatus('Download gestartet …');
+    return id;
+  } catch (err) {
+    toast(`Download konnte nicht hinzugefügt werden: ${err.message}`, 'error');
+    return null;
+  } finally { enqueueBusy = false; }
 }
 $('#btnDownload').addEventListener('click', enqueueCurrent);
 $('#btnQueue').addEventListener('click', enqueueCurrent);

@@ -81,3 +81,11 @@
 - Main-Process prüft `api.github.com/repos/EmberOsu/Neon-Downloader/releases/latest` beim Start (3 s) und manuell; Download des Setup-Installers mit Fortschritt, stille Installation via `/S` + App-Neustart. Installer-Pfad wird auf `userData/updates` validiert.
 - UI: gelber „Update“-Badge am Einstellungen-Tab + Toast; Updates-Karte in den Einstellungen (aktuelle Version, Prüfen, Herunterladen/Aktualisieren, Fortschrittsbalken).
 - Release v1.0.2 veröffentlicht (182.429.659 Bytes). Hinweis: 1.0.0/1.0.1 haben noch keine Update-Funktion – einmal manuell auf 1.0.2 installieren, danach automatische Updates.
+
+## Fehler-Sweep (noch nicht veröffentlicht)
+
+- Engine: `runningCount`-Leak behoben, wenn yt-dlp fehlt; `enqueue` validiert URL/Kind/outputDir; leere Playlists werfen klaren Fehler; ENOENT-Meldung freundlich.
+- downloader: Progress-Parsing für „Unknown speed/ETA“; Playlist-Einträge per youtu.be-ID + größtes Thumbnail; Format-Guards (Datum/Dauer/Zähler).
+- Renderer: Playlist-Auswahl per Position statt Video-ID (Duplikate); Format-Karten kleben jetzt; Double-Click-Schutz + try/catch beim Enqueue.
+- main: Update-Installer erst nach vollständigem Download umbenennen; `shell:open-path` prüft Existenz.
+- Tests: 23/23 Unit-Tests; E2E (`scripts/e2e-smoke.js`) mit echtem yt-dlp: Preview, MP3/WAV/M4A/FLAC/Opus/MP4-360 inkl. Extensions-Prüfung, Cancel, History – alles grün. Playlist-E2E weiterhin Best-Effort (YouTube API 400 ohne Cookies in dieser Umgebung), per Unit-Tests abgedeckt.
