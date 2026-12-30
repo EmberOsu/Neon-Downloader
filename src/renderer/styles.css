@@ -285,3 +285,8 @@ code { background: var(--bg-2); border: 1px solid var(--border); padding: 7px 10
 }
 .chip:hover { color: var(--text); border-color: rgba(34,211,238,.5); }
 .chip:active { transform: translateY(1px); }
+
+/* ---------- Settings vertical rhythm ---------- */
+.settings-group .toggle { padding: 10px 0; }
+.settings-group > .muted.small { margin-top: 14px; line-height: 1.55; }
+.url-takeover-card .muted.small { margin: 12px 0 16px; }
