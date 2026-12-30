@@ -14,7 +14,7 @@ const state = {
   playlistSelected: new Set(), // entry ids
   jobs: [],
   history: [],
-  update: { checked: false, available: false, latestVersion: null, downloadedPath: null, downloading: false, notified: false },
+  update: { checked: false, available: false, latestVersion: null, downloadedPath: null, downloading: false, notified: false, error: null },
   previewLoading: false,
 };
 
@@ -518,10 +518,12 @@ function renderUpdate() {
   btn.hidden = !u.available;
   btn.disabled = u.downloading;
   btn.textContent = u.downloading ? 'Wird heruntergeladen …' : u.downloadedPath ? 'Jetzt aktualisieren' : 'Update herunterladen';
-  if (u.downloading) $('#updateStatus').textContent = `Update v${u.latestVersion} wird heruntergeladen …`;
-  else if (u.available && u.downloadedPath) $('#updateStatus').textContent = `Update v${u.latestVersion} heruntergeladen – bereit zur Installation.`;
-  else if (u.available) $('#updateStatus').textContent = `Neue Version v${u.latestVersion} ist verfügbar.`;
-  else if (u.checked) $('#updateStatus').textContent = u.currentVersion ? `Du nutzt die aktuelle Version (v${u.currentVersion}).` : 'Keine neuere Version gefunden.';
+  const st = $('#updateStatus');
+  if (u.error) { st.hidden = false; st.textContent = `Update-Prüfung fehlgeschlagen: ${u.error}`; }
+  else if (u.downloading) { st.hidden = false; st.textContent = `Update v${u.latestVersion} wird heruntergeladen …`; }
+  else if (u.available && u.downloadedPath) { st.hidden = false; st.textContent = `Update v${u.latestVersion} heruntergeladen – bereit zur Installation.`; }
+  else if (u.available) { st.hidden = false; st.textContent = `Neue Version v${u.latestVersion} ist verfügbar.`; }
+  else if (u.checked) { st.hidden = true; st.textContent = ''; }
 }
 async function checkUpdate(manual = false) {
   if (state.update.downloading) return;
@@ -531,10 +533,12 @@ async function checkUpdate(manual = false) {
     state.update.latestVersion = info.latestVersion;
     state.update.available = !!info.available;
     state.update.checked = true;
+    state.update.error = null;
     if (info.available && !state.update.notified) { state.update.notified = true; toast(`Update v${info.latestVersion} ist verfügbar – in den Einstellungen aktualisieren.`, 'success'); }
     if (manual) toast(info.available ? `Update v${info.latestVersion} verfügbar.` : 'Du nutzt bereits die aktuelle Version.', info.available ? 'success' : 'info');
   } catch (err) {
-    if (manual) { state.update.checked = true; $('#updateStatus').textContent = `Update-Prüfung fehlgeschlagen: ${err.message}`; toast(`Update-Prüfung fehlgeschlagen: ${err.message}`, 'error'); }
+    state.update.error = err.message;
+    if (manual) toast(`Update-Prüfung fehlgeschlagen: ${err.message}`, 'error');
   }
   renderUpdate();
 }
@@ -543,6 +547,7 @@ window.neon.on('update:available', (info) => {
   state.update.latestVersion = info.latestVersion;
   state.update.available = !!info.available;
   state.update.checked = true;
+  state.update.error = null;
   if (!state.update.notified) { state.update.notified = true; toast(`Update v${info.latestVersion} ist verfügbar – in den Einstellungen aktualisieren.`, 'success'); }
   renderUpdate();
 });

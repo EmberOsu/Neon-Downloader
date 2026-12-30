@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="https://badgen.net/badge/version/v1.1.0/007ec6" alt="Version">
+  <img src="https://badgen.net/badge/version/v1.1.5/007ec6" alt="Version">
   <img src="https://badgen.net/badge/Electron/45/47848f" alt="Electron">
   <img src="https://badgen.net/badge/Node/20+/339933" alt="Node.js">
   <img src="https://badgen.net/badge/Windows/x64/0078d6" alt="Windows x64">

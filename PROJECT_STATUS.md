@@ -100,3 +100,10 @@
 - Release v1.1.0 veröffentlicht mit zwei Assets: `Neon.Downloader.Setup.1.1.0.exe` (182.432.887 Bytes) und `Neon.Downloader.Portable.1.1.0.exe` (168.205.746 Bytes).
 - Neu: Zielordner pro Typ (Audio/Video), Windows-Benachrichtigungen, Warteschlange persistent (queue.json + restoreJobs), Debug-Log (userData/debug.log), Statistik im Verlauf, Autostart + Tray/Hintergrund-Start, Portable-Build (`npm run dist:portable`).
 - Tests: 26/26 Unit-Tests; E2E-Smoke mit echtem yt-dlp grün (alle Formate, Cancel, History).
+
+## Release 1.1.5
+
+- Release v1.1.5 veröffentlicht mit zwei Assets: `Neon.Downloader.Setup.1.1.5.exe` (182.433.066 Bytes) und `Neon.Downloader.Portable.1.1.5.exe` (168.205.071 Bytes).
+- UI-Politur: Karten-Schatten, aktiver Tab mit Gradient/Glow, Hover-Zustände (Format-Karten, Playlist, Queue, Settings), `queued`-Status, gestrichelte Leerzustände, Focus-Ringe, `prefers-reduced-motion`.
+- Einstellungen: mehr Abstand unter der Überschrift, Update-Bereich nur noch „Aktuelle Version" (Status-Zeile nur bei Update/Fehler).
+- Tests: 26/26 Unit-Tests.
