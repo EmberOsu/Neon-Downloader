@@ -1,0 +1,262 @@
+'use strict';
+/**
+ * Pure download logic – no Electron / no fs dependencies.
+ * Format selection, yt-dlp argument building and stdout progress parsing.
+ * Unit-tested in tests/downloader.test.js.
+ */
+
+const AUDIO_FORMATS = [
+  { id: 'mp3-320',  label: 'MP3 · 320 kbps',  format: 'mp3',  quality: '0', icon: '♪' },
+  { id: 'm4a-256',  label: 'M4A · 256 kbps',  format: 'm4a',  quality: '0', icon: '♪' },
+  { id: 'opus',     label: 'Opus · beste',    format: 'opus', quality: '0', icon: '♪' },
+  { id: 'flac',     label: 'FLAC · verlustfrei', format: 'flac', quality: '0', icon: '♪' },
+  { id: 'wav',      label: 'WAV · verlustfrei',  format: 'wav',  quality: '0', icon: '♪' },
+];
+
+const VIDEO_FORMATS = [
+  { id: 'mp4-best', label: 'MP4 · Beste Qualität', container: 'mp4', maxHeight: 0, icon: '▶' },
+  { id: 'mp4-1080', label: 'MP4 · 1080p', container: 'mp4', maxHeight: 1080, icon: '▶' },
+  { id: 'mp4-720',  label: 'MP4 · 720p',  container: 'mp4', maxHeight: 720,  icon: '▶' },
+  { id: 'mp4-480',  label: 'MP4 · 480p',  container: 'mp4', maxHeight: 480,  icon: '▶' },
+  { id: 'mp4-360',  label: 'MP4 · 360p',  container: 'mp4', maxHeight: 360,  icon: '▶' },
+  { id: 'webm-1080',label: 'WebM · 1080p', container: 'webm', maxHeight: 1080, icon: '▶' },
+  { id: 'webm-best',label: 'WebM · Beste Qualität', container: 'webm', maxHeight: 0, icon: '▶' },
+];
+
+function getAudioFormat(id) { return AUDIO_FORMATS.find(f => f.id === id) || AUDIO_FORMATS[0]; }
+function getVideoFormat(id) { return VIDEO_FORMATS.find(f => f.id === id) || VIDEO_FORMATS[0]; }
+
+/** Detect the URL kind. Returns 'playlist' | 'video' | 'unknown'. */
+function detectUrlKind(url) {
+  if (typeof url !== 'string' || !url.trim()) return 'unknown';
+  try {
+    const u = new URL(url.trim());
+    if (!/(^|\.)(youtube\.com|youtu\.be|music\.youtube\.com)$/i.test(u.hostname)) return 'unknown';
+    const hasList = u.searchParams.has('list') && u.searchParams.get('list');
+    if (u.pathname === '/playlist' && hasList) return 'playlist';
+    if (u.pathname.startsWith('/playlist') && hasList) return 'playlist';
+    // watch?v=…&list=… → treat as single video; user can switch to playlist mode.
+    return 'video';
+  } catch { return 'unknown'; }
+}
+
+function isValidUrl(url) { return detectUrlKind(url) !== 'unknown'; }
+
+/** Resolve effective kind from user-selected mode: auto | video | playlist */
+function resolveKind(url, mode) {
+  if (mode === 'playlist') return 'playlist';
+  if (mode === 'video') return 'video';
+  return detectUrlKind(url) === 'playlist' ? 'playlist' : 'video';
+}
+
+/**
+ * Build yt-dlp arguments to fetch metadata only.
+ * For playlists: --flat-playlist keeps 1000+ entry extraction fast
+ * (no per-video probing), entries carry id/title/duration/uploader/thumbnail.
+ */
+function buildPreviewArgs(url, kind, jsRuntimePath = null) {
+  const jsArgs = jsRuntimePath ? ['--js-runtimes', `node:${jsRuntimePath}`] : [];
+  const base = ['--no-warnings', '--skip-download', '--dump-single-json', '--no-playlist', '--socket-timeout', '30', ...jsArgs];
+  if (kind === 'playlist') {
+    // flat-playlist already means: list only, no downloads. No --playlist-end (default = all).
+    return ['--no-warnings', '--skip-download', '--dump-single-json', '--flat-playlist', '--socket-timeout', '30', ...jsArgs, url];
+  }
+  return [...base, url];
+}
+
+/** Format selector string for a given media kind + format id. */
+function formatSelector(mediaKind, formatId) {
+  if (mediaKind === 'audio') {
+    // Prefer m4a (itag 140): YouTube often rejects webm/opus (251) media URLs
+    // with HTTP 403 without auth, while m4a downloads reliably. Fall back to
+    // any best audio (webm) only when no m4a stream exists. Conversion to
+    // mp3/flac/wav/opus then happens via ffmpeg from whichever source matched.
+    return 'bestaudio[ext=m4a]/bestaudio/best';
+  }
+  const f = getVideoFormat(formatId);
+  const cap = f.maxHeight > 0 ? `[height<=${f.maxHeight}]` : '';
+  if (f.container === 'webm') {
+    return `bv*[ext=webm]${cap}+ba[ext=webm]/b[ext=webm]${cap}/bv*${cap}+ba/b${cap}`;
+  }
+  return `bv*${cap}+ba/b${cap}/best`;
+}
+
+/**
+ * Build the full download argument list.
+ * options: { mediaKind, formatId, outputDir, settings, playlistItems, playlistTitle }
+ * settings: { embedMetadata, embedThumbnail, sponsorBlock,
+ *             playlistSubfolder, concurrentFragments, cookiesFile, ffmpegPath }
+ */
+function buildDownloadArgs({ url, kind, mediaKind, formatId, outputDir, settings = {}, playlistItems = null, playlistTitle = null, playerClientFallback = false, jsRuntimePath = null }) {
+  const s = {
+    embedMetadata: true, embedThumbnail: true,
+    sponsorBlock: false, playlistSubfolder: true,
+    concurrentFragments: 4, cookiesFile: '', ffmpegPath: '',
+    ...settings,
+  };
+  const args = [
+    '--no-warnings', '--newline', '--progress',
+    '--retries', '10', '--fragment-retries', '10',
+    '--socket-timeout', '30', '--continue',
+    '--concurrent-fragments', String(Math.max(1, Math.min(8, s.concurrentFragments || 4))),
+    '-f', formatSelector(mediaKind, formatId),
+  ];
+
+  // Metadata: complete embedding (title, artist/uploader, date, description,
+  // genre, view count, chapters …). No --write-info-json: only the media file
+  // itself should be written, no .info.json sidecar.
+  if (s.embedMetadata) args.push('--embed-metadata', '--add-metadata');
+  if (s.embedThumbnail) args.push('--embed-thumbnail', '--convert-thumbnails', 'jpg');
+  if (s.sponsorBlock) args.push('--sponsorblock-remove', 'all');
+  if (s.ffmpegPath) args.push('--ffmpeg-location', s.ffmpegPath);
+  if (s.cookiesFile) args.push('--cookies', s.cookiesFile);
+
+  if (mediaKind === 'audio') {
+    const f = getAudioFormat(formatId);
+    args.push('-x', '--audio-format', f.format, '--audio-quality', f.quality);
+    // Always have a real artist field for taggers / music players.
+    // --parse-metadata syntax is FROM:TO
+    args.push('--parse-metadata', '%(uploader)s:%(artist)s');
+    args.push('-P', outputDir, '-o', '%(title)s.%(ext)s');
+  } else {
+    const f = getVideoFormat(formatId);
+    args.push('--merge-output-format', f.container, '--embed-chapters');
+    args.push('-P', outputDir, '-o', '%(title)s.%(ext)s');
+  }
+
+  if (kind === 'playlist') {
+    args.push('--ignore-errors'); // no --playlist-end: default = whole playlist
+    if (Array.isArray(playlistItems) && playlistItems.length > 0) {
+      args.push('--playlist-items', playlistItems.join(','));
+    }
+    if (s.playlistSubfolder && playlistTitle) {
+      // Re-point -P/-o at a per-playlist folder. yt-dlp reads the last -P.
+      // Clean filename: just the title. The track number lives only in the
+      // embedded track_number metadata (Explorer column "Titelnummer").
+      args.push('-P', outputDir, '-o', '%(playlist_title)s/%(title)s.%(ext)s');
+      // Album = playlist title, track number = position inside the playlist.
+      // --parse-metadata syntax is FROM:TO
+      args.push('--parse-metadata', '%(playlist_title)s:%(album)s', '--parse-metadata', '%(playlist_index)s:%(track_number)s');
+    }
+  } else {
+    args.push('--no-playlist');
+  }
+
+  // JS runtime (Electron's bundled Node via ELECTRON_RUN_AS_NODE) lets
+  // yt-dlp solve PO-token challenges; without it YouTube returns HTTP 403
+  // for the media URLs of many videos.
+  if (jsRuntimePath) args.push('--js-runtimes', `node:${jsRuntimePath}`);
+  if (playerClientFallback) {
+    // Retry after HTTP 403: extract again via web/ios clients whose media
+    // URLs are often still served when the default client is blocked.
+    args.push('--extractor-args', 'youtube:player_client=web,ios');
+  }
+  args.push(url);
+  return args;
+}
+
+// ---------- stdout parsing ----------
+
+const PROGRESS_RE = /^\[download\]\s+([\d.]+)%\s+of\s+(.+?)\s+at\s+(.+?)\s+ETA\s+([\d:]+)/;
+const PLAYLIST_RE = /^\[playlist\]\s+Downloading video (\d+) of (\d+)/;
+const DESTINATION_RE = /^\[download\]\s+Destination:\s+(.+)$/;
+const MERGE_RE = /^Merging formats into ['"](.+?)['"]/;
+const FFDEST_RE = /^\[ffmpeg\]\s+Destination:\s+(.+)$/;
+const EXTRACT_AUDIO_RE = /^\[ExtractAudio\]\s+Destination:\s+(.+)$/;
+const METADATA_RE = /^\[Metadata\]\s+Adding metadata to ['"](.+?)['"]/;
+const EMBED_THUMB_RE = /^\[EmbedThumbnail\].*?Adding thumbnail to ['"](.+?)['"]/;
+const POST_RE = /^\[(postprocessing|ffmpeg)\]/;
+const FILENAME_RE = /^\[download\]\s+(.+?):\s+[\d.]+%/;
+
+function parseProgressLine(line) {
+  const m = String(line || '').trim().match(PROGRESS_RE);
+  if (!m) return null;
+  return { percent: parseFloat(m[1]), size: m[2].trim(), speed: m[3].trim(), eta: m[4].trim() };
+}
+
+function parsePlaylistLine(line) {
+  const m = String(line || '').trim().match(PLAYLIST_RE);
+  if (!m) return null;
+  return { index: parseInt(m[1], 10), total: parseInt(m[2], 10) };
+}
+
+function parseDestination(line) {
+  const t = String(line || '').trim();
+  // Final file wins: ExtractAudio/Metadata/EmbedThumbnail report the converted
+  // file (e.g. .mp3), not the intermediate .webm from [download].
+  let m = t.match(EXTRACT_AUDIO_RE) || t.match(METADATA_RE) || t.match(EMBED_THUMB_RE)
+    || t.match(DESTINATION_RE) || t.match(FFDEST_RE) || t.match(MERGE_RE);
+  if (m) return m[1].trim();
+  // "[download] Title - Artist: 45.3%" → current file title (no path yet)
+  m = t.match(FILENAME_RE);
+  if (m) return m[1].trim();
+  return null;
+}
+
+function isPostProcessing(line) { return POST_RE.test(String(line || '').trim()); }
+
+/** Normalize a flat-playlist JSON entry into a UI-friendly shape. */
+function normalizePlaylistEntry(entry, index) {
+  if (!entry || typeof entry !== 'object') return null;
+  const id = entry.id || (entry.url ? String(entry.url).split('v=')[1]?.split('&')[0] : null);
+  if (!id) return null;
+  return {
+    index: index + 1,
+    id,
+    title: entry.title || '(Ohne Titel)',
+    url: `https://www.youtube.com/watch?v=${id}`,
+    duration: typeof entry.duration === 'number' ? entry.duration : null,
+    uploader: entry.uploader || entry.channel || null,
+    thumbnail: entry.thumbnails?.[0]?.url || (entry.thumbnail || null),
+  };
+}
+
+/** Normalize single-video JSON into a UI-friendly shape. */
+function normalizeVideoInfo(info) {
+  if (!info || typeof info !== 'object') return null;
+  return {
+    id: info.id || null,
+    title: info.title || '(Ohne Titel)',
+    uploader: info.uploader || info.channel || null,
+    duration: typeof info.duration === 'number' ? info.duration : null,
+    viewCount: typeof info.view_count === 'number' ? info.view_count : null,
+    uploadDate: info.upload_date || null, // YYYYMMDD
+    description: info.description || null,
+    thumbnail: info.thumbnail || info.thumbnails?.slice(-1)[0]?.url || null,
+    channelUrl: info.channel_url || null,
+    categories: Array.isArray(info.categories) ? info.categories : [],
+    genres: Array.isArray(info.genres) ? info.genres : [],
+    isPlaylist: !!info._type && info._type === 'playlist',
+    playlistCount: Array.isArray(info.entries) ? info.entries.length : null,
+  };
+}
+
+function formatDuration(sec) {
+  if (sec == null || !Number.isFinite(sec)) return '—';
+  sec = Math.round(sec);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+               : `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function formatUploadDate(yyyymmdd) {
+  if (!yyyymmdd || !/^\d{8}$/.test(String(yyyymmdd))) return null;
+  const y = yyyymmdd.slice(0, 4), mo = yyyymmdd.slice(4, 6), d = yyyymmdd.slice(6, 8);
+  return `${d}.${mo}.${y}`;
+}
+
+function formatCount(n) {
+  if (n == null) return null;
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace('.', ',')} Mio.`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace('.', ',')} Tsd.`;
+  return String(n);
+}
+
+module.exports = {
+  AUDIO_FORMATS, VIDEO_FORMATS, getAudioFormat, getVideoFormat,
+  detectUrlKind, isValidUrl, resolveKind,
+  buildPreviewArgs, formatSelector, buildDownloadArgs,
+  parseProgressLine, parsePlaylistLine, parseDestination, isPostProcessing,
+  normalizePlaylistEntry, normalizeVideoInfo,
+  formatDuration, formatUploadDate, formatCount,
+};

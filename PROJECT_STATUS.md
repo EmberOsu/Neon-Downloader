@@ -1,0 +1,65 @@
+# PROJECT_STATUS – Neon Downloader
+
+- **Version:** 1.0.0
+- **Stand:** 2026-12-26 – fertig, Installer gebaut und App läuft
+- **Stack:** Electron 45, yt-dlp (Binary, Auto-Download), ffmpeg-static, Vanilla JS/CSS
+
+## Umgesetzt
+
+- [x] Electron-App, frameless, Single-Instance, Custom Titlebar, Tabs Downloaden/Verlauf/Einstellungen
+- [x] URL-Vorschau Einzelvideo + Playlist (`--flat-playlist`, chunked Rendering für 1000+)
+- [x] Audio/Video-Formate, Metadaten/Thumbnail/Info-JSON/SponsorBlock-Optionen
+- [x] Download-Queue (1–3 parallel), Progress/Speed/ETA, Cancel/Retry, History
+- [x] Settings persistiert (userData/settings.json), History (history.json)
+- [x] yt-dlp/FFmpeg-Auflösung + Auto-Install/Aktualisierung (Einstellungen + Status-Punkt)
+- [x] Unit-Tests 8/8, Syntax-Check OK
+- [x] Live-Tests: Einzelvideo-Metadaten, MP3 mit Tags+Cover, Playlist-Vorschau, Playlist-Download (Album/Track-Nr.)
+
+## Geprüfte Fehler & Fixes
+
+- `--playlist-end 0` ungültig → entfernt (Standard = alle Einträge)
+- `--parse-metadata` Syntax ist `FROM:TO` → vertauschte Flags korrigiert, `artist`/`album`/`track_number` verifiziert
+
+## Installer
+
+- `dist/Neon Downloader Setup 1.0.0.exe` (182 MB, NSIS, unsigned; `sign`/`signAndEditExecutable` aus, da winCodeSign-Symlinks ohne Admin/Developer Mode scheitern)
+- `dist/win-unpacked/` enthält `resources/bin/yt-dlp.exe` + `ffmpeg.exe`
+
+## Nächste Schritte
+
+- [ ] Installer-Testinstallation (optional)
+- [ ] Desktop-Verknüpfung nur auf Wunsch des Nutzers
+- [ ] Optional: Suche, Drag-&-Drop von Playlist-URLs, Tray-Icon
+
+## Start
+
+`npm start` – App ist nach der Übergabe laufend.
+
+## Änderung 2026-12-26 (Feedback)
+
+- `.info.json` komplett entfernt: `--write-info-json` + beide Schalter raus, nur noch die Mediendatei wird geschrieben (live verifiziert: nur `.mp3` im Zielordner).
+- **„▶ Öffnen“** bei fertigen Downloads (Warteschlange + Verlauf, öffnet die Datei direkt) neben „📂 Ordner“. Ursache vorher: `parseDestination()` erkannte `[ExtractAudio] Destination:` nicht → `outputFile` leer → kein Button. Jetzt werden ExtractAudio/Metadata/EmbedThumbnail als finale Datei erkannt (Unit-Tests).
+- Installer neu gebaut.
+
+## Änderung 2026-12-26 (Feedback 2)
+
+- Playlist-Dateinamen ohne `01 - `-Präfix: Template jetzt `%(playlist_title)s/%(title)s.%(ext)s`. Die Titelnummer bleibt nur als eingebettetes `track_number`-Tag (Explorer-Spalte „Titelnummer"), live verifiziert.
+- Installer neu gebaut.
+
+## Fehleranalyse & Fix 2026-12-26: HTTP 403
+
+- **Ursache:** yt-dlp brauchte eine JS-Runtime, um YouTube-PO-Token-Challenges zu lösen. Debug zeigte: „PO Token Providers: none“, alle JS-Runtimes (deno/bun/quickjs/node) unavailable → YouTube lehnt die Medien-URLs vieler Videos mit 403 ab (Format 251/140, u. a. „Hanging By a Thread (Flowidus Remix)“, rm_tUHfhYH8). Rick Astley etc. gingen deshalb weiter.
+- **Fix:** yt-dlp bekommt jetzt `--js-runtimes node:<Electron-EXE>` + `ELECTRON_RUN_AS_NODE=1` (Electron enthält Node – keine separate Installation nötig), für Vorschau und Download. Zusätzlich: Audio wählt m4a (140) vor webm (251), bei 403 automatischer Retry mit `web,ios`-Client und verständliche Fehlermeldung.
+- **Verifiziert:** E2E über die echte `DownloadEngine` mit dem betroffenen Video → `done`, nur die MP3. Unit-Tests 9/9. Installer neu gebaut.
+
+## Änderung 2026-12-30: Öffnen-Button fehlte trotz `done`
+
+- **Ursache:** Buttons waren im Renderer schon vorhanden, aber `outputFile` war `null` (z. B. „Do I Like You Like That?“). Die Enddatei wurde nicht zuverlässig erkannt (nur Stdout, letzter Puffer-Rest verworfen, Zwischendatei `.webm` gelöscht).
+- **Fix (engine.js):** Zieldateien auch aus Stderr parsen, Stdout-Rest beim Prozessende auswerten, Fallback `resolveFinalFile()` sucht die neueste passende Datei im Zielordner (inkl. Playlist-Subordner). Titelabgleich normalisiert Fullwidth-Zeichen, die yt-dlp für ungültige Zeichen wie `?` -> `？` nutzt.
+- **Fix (main.js):** `historyGet()` repariert ältere Verlaufseinträge ohne `outputFile` per Titel-Suche und persistiert das Ergebnis.
+- **Verifiziert:** `npm run check` + Tests 9/9; neu gebaut (`npm run pack`); nach App-Neustart ist der alte Verlaufseintrag repariert (`outputFile` gesetzt) – Öffnen-/Ordner-Buttons erscheinen in Warteschlange und Verlauf.
+
+## Änderung 2026-12-30: Buttons vertikal mittig + verbessert
+
+- Thumbnail steht jetzt in derselben Flex-Zeile (`.q-top`) wie Titel und Buttons – Buttons sind damit relativ zur ganzen Karte vertikal mittig (vorher nur gegen den Textblock).
+- Buttons: einheitliche Höhe 34 px, `inline-flex` zentriert, „Öffnen“ als primärer Cyan-Stil, „✕“ als quadratischer Icon-Button, Hover-/Focus-/Active-Zustände. Betrifft Warteschlange und Verlauf. Neu gebaut (`npm run pack`), Tests 9/9.

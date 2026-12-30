@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Neon Downloader</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Custom title bar -->
+  <header class="titlebar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="22" height="22" fill="none"><rect x="2" y="2" width="28" height="28" rx="8" fill="url(#lg)"/><path d="M12 9.5v13l11-6.5-11-6.5Z" fill="#0b0e14"/><defs><linearGradient id="lg" x1="2" y1="2" x2="30" y2="30"><stop stop-color="#22d3ee"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs></svg>
+      </span>
+      <span class="brand-name">Neon <em>Downloader</em></span>
+      <span class="brand-ver" id="appVersion">v1.0.0</span>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Ansichten">
+      <button class="tab active" data-tab="download" role="tab">⬇&nbsp; Downloaden</button>
+      <button class="tab" data-tab="history" role="tab">🕘&nbsp; Verlauf <span class="badge" id="historyBadge" hidden>0</span></button>
+      <button class="tab" data-tab="settings" role="tab">⚙&nbsp; Einstellungen</button>
+    </nav>
+    <div class="tool-status" id="toolStatus" title="Werkzeuge prüfen">
+      <span class="dot"></span><span id="toolStatusText">Werkzeuge …</span>
+    </div>
+    <div class="window-controls">
+      <button id="btnMin" title="Minimieren">─</button>
+      <button id="btnMax" title="Maximieren / Wiederherstellen">▢</button>
+      <button id="btnClose" class="danger" title="Schließen">✕</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============ DOWNLOAD VIEW ============ -->
+    <section id="view-download" class="view active">
+      <div class="hero">
+        <h1>YouTube herunterladen.<br><span>Mit allen Metadaten.</span></h1>
+        <p>Einzelne Songs und Playlists – auch mit über 1.000 Titeln. Titel, Künstler, Album, Thumbnail und Kapitel werden direkt in die Datei eingebettet.</p>
+      </div>
+
+      <!-- URL input -->
+      <div class="card input-card">
+        <label class="field-label" for="urlInput">YouTube-URL</label>
+        <div class="url-row">
+          <span class="url-icon">🔗</span>
+          <input id="urlInput" type="url" placeholder="https://www.youtube.com/watch?v=…  oder  https://www.youtube.com/playlist?list=…" autocomplete="off" spellcheck="false">
+          <button class="btn ghost" id="btnPaste" title="Zwischenablage einfügen">Einfügen</button>
+          <button class="btn primary" id="btnPreview">Vorschau laden</button>
+        </div>
+        <div class="row-between">
+          <div class="segmented" role="group" aria-label="Modus">
+            <button data-mode="auto" class="active">Auto</button>
+            <button data-mode="video">Einzelvideo</button>
+            <button data-mode="playlist">Playlist</button>
+          </div>
+          <div class="target">
+            <span>Ziel: <strong id="targetDir">…</strong></span>
+            <button class="link-btn" id="btnPickDir">Ändern</button>
+          </div>
+        </div>
+        <p class="hint" id="previewHint">URL einfügen und Enter drücken – oder einfach „Vorschau laden“.</p>
+      </div>
+
+      <!-- Preview -->
+      <div class="card preview-card" id="previewCard" hidden>
+        <div class="preview-top">
+          <img id="previewThumb" alt="" hidden>
+          <div class="preview-meta">
+            <div class="preview-badges">
+              <span class="pill" id="previewKind">Video</span>
+              <span class="pill dim" id="previewCount" hidden></span>
+            </div>
+            <h2 id="previewTitle"></h2>
+            <p class="muted" id="previewSub"></p>
+            <p class="muted small" id="previewExtra"></p>
+          </div>
+        </div>
+
+        <div class="format-block">
+          <div class="segmented media-kind" role="group" aria-label="Medientyp">
+            <button data-kind="audio" class="active">♪&nbsp; Audio</button>
+            <button data-kind="video">▶&nbsp; Video</button>
+          </div>
+          <div class="format-grid" id="formatGrid" role="radiogroup" aria-label="Format"></div>
+        </div>
+
+        <div class="toggles">
+          <label class="toggle"><input type="checkbox" id="optEmbedMetadata" checked><span class="switch"></span>Metadaten einbetten <small>(Titel, Künstler, Datum, Genre, Beschreibung)</small></label>
+          <label class="toggle"><input type="checkbox" id="optEmbedThumbnail" checked><span class="switch"></span>Thumbnail einbetten</label>
+          <label class="toggle" id="rowPlaylistSubfolder"><input type="checkbox" id="optPlaylistSubfolder" checked><span class="switch"></span>Playlist in eigenen Unterordner <small>(Album = Playlist, Titel-Nr. = Position)</small></label>
+          <label class="toggle"><input type="checkbox" id="optSponsorBlock"><span class="switch"></span>Sponsor-Segmente entfernen</label>
+        </div>
+
+        <div class="actions">
+          <button class="btn primary big" id="btnDownload">⬇&nbsp; Herunterladen</button>
+          <button class="btn ghost" id="btnQueue">Zur Warteschlange</button>
+          <span class="muted small" id="downloadSummary"></span>
+        </div>
+      </div>
+
+      <!-- Playlist preview list -->
+      <div class="card playlist-card" id="playlistCard" hidden>
+        <div class="playlist-head">
+          <h3>Playlist-Inhalte <span class="muted" id="playlistHeadCount"></span></h3>
+          <div class="playlist-tools">
+            <input id="playlistFilter" type="search" placeholder="In Playlist suchen …" autocomplete="off">
+            <button class="btn ghost small" id="btnSelectAll">Alle wählen</button>
+            <button class="btn ghost small" id="btnSelectNone">Keine</button>
+            <button class="btn ghost small" id="btnSelectVisible">Sichtbare wählen</button>
+          </div>
+        </div>
+        <p class="muted small" id="playlistSelectionInfo"></p>
+        <div class="playlist-list" id="playlistList" role="listbox" aria-label="Playlist-Einträge"></div>
+      </div>
+
+      <!-- Queue -->
+      <div class="card queue-card">
+        <div class="queue-head">
+          <h3>Warteschlange <span class="muted" id="queueCount"></span></h3>
+          <div>
+            <span class="muted small" id="queueSummary"></span>
+            <button class="btn ghost small" id="btnClearFinished">Abgeschlossene löschen</button>
+          </div>
+        </div>
+        <div class="queue-list" id="queueList"></div>
+        <p class="muted small empty" id="queueEmpty">Noch keine Downloads. Lade eine Vorschau und starte einen Download.</p>
+      </div>
+    </section>
+
+    <!-- ============ HISTORY VIEW ============ -->
+    <section id="view-history" class="view">
+      <div class="view-head">
+        <h2>Verlauf</h2>
+        <button class="btn ghost" id="btnClearHistory">Verlauf leeren</button>
+      </div>
+      <div class="history-list" id="historyList"></div>
+      <p class="muted empty" id="historyEmpty" hidden>Noch keine abgeschlossenen Downloads.</p>
+    </section>
+
+    <!-- ============ SETTINGS VIEW ============ -->
+    <section id="view-settings" class="view">
+      <h2>Einstellungen</h2>
+
+      <div class="card settings-group">
+        <h3>Download-Ordner</h3>
+        <div class="row-between">
+          <code id="settingsDir">…</code>
+          <button class="btn ghost" id="btnSettingsDir">Ordner wählen …</button>
+        </div>
+      </div>
+
+      <div class="card settings-group">
+        <h3>Standards</h3>
+        <div class="setting-row">
+          <label for="setMediaKind">Medientyp</label>
+          <select id="setMediaKind"><option value="audio">Audio</option><option value="video">Video</option></select>
+        </div>
+        <div class="setting-row">
+          <label for="setAudioFormat">Audio-Format</label>
+          <select id="setAudioFormat"></select>
+        </div>
+        <div class="setting-row">
+          <label for="setVideoFormat">Video-Format</label>
+          <select id="setVideoFormat"></select>
+        </div>
+        <div class="setting-row">
+          <label for="setMaxConcurrent">Parallele Downloads</label>
+          <select id="setMaxConcurrent"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+        </div>
+        <div class="setting-row">
+          <label for="setFragments">Parallele Fragmente pro Download</label>
+          <select id="setFragments"><option>1</option><option>2</option><option>4</option><option>8</option></select>
+        </div>
+      </div>
+
+      <div class="card settings-group">
+        <h3>Metadaten &amp; Inhalte</h3>
+        <label class="toggle"><input type="checkbox" id="setEmbedMetadata"><span class="switch"></span>Metadaten einbetten</label>
+        <label class="toggle"><input type="checkbox" id="setEmbedThumbnail"><span class="switch"></span>Thumbnail einbetten</label>
+        <label class="toggle"><input type="checkbox" id="setSponsorBlock"><span class="switch"></span>Sponsor-Segmente entfernen</label>
+        <label class="toggle"><input type="checkbox" id="setPlaylistSubfolder"><span class="switch"></span>Playlist in eigenen Unterordner</label>
+        <label class="toggle"><input type="checkbox" id="setCheckTools"><span class="switch"></span>Werkzeuge beim Start prüfen</label>
+      </div>
+
+      <div class="card settings-group">
+        <h3>Werkzeuge (yt-dlp &amp; FFmpeg)</h3>
+        <div class="tool-row"><span>yt-dlp</span><span class="muted" id="toolYtDlp">…</span><button class="btn ghost small" id="btnInstallYtDlp">Installieren / Aktualisieren</button></div>
+        <div class="tool-row"><span>FFmpeg</span><span class="muted" id="toolFfmpeg">…</span></div>
+        <p class="muted small" id="toolProgress" hidden></p>
+        <p class="muted small">yt-dlp wird bei Bedarf automatisch vom offiziellen GitHub-Release heruntergeladen. FFmpeg wird mit der App mitgeliefert (Fallback: System-FFmpeg im PATH).</p>
+      </div>
+
+      <div class="card settings-group">
+        <h3>Erweitert</h3>
+        <div class="setting-row">
+          <label for="setCookies">Cookies-Datei (optional)</label>
+          <div class="row-between grow">
+            <code id="cookiesPathLabel">Keine – für Altersfreigabe / Premium-Inhalte</code>
+            <button class="btn ghost" id="btnPickCookies">Datei wählen …</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span id="statusText">Bereit.</span>
+    <span class="spacer"></span>
+    <span id="statusVersion"></span>
+  </footer>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

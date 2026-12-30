@@ -1,0 +1,69 @@
+{
+  "name": "neon-downloader",
+  "version": "1.0.0",
+  "description": "Neon Downloader – moderner Electron YouTube-Downloader mit Metadaten und großen Playlists",
+  "main": "main.js",
+  "author": "NEON AI",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/",
+    "check": "node --check main.js && node --check preload.js && node --check src/downloader.js && node --check src/main/engine.js && node --check src/renderer/renderer.js",
+    "dist": "electron-builder --win nsis",
+    "pack": "electron-builder --win dir",
+    "pre-dist": "node scripts/fetch-tools.js",
+    "pre-pack": "node scripts/fetch-tools.js"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.3.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "de.neon.downloader",
+    "productName": "Neon Downloader",
+    "copyright": "Copyright © 2026 NEON AI",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bin/yt-dlp.exe",
+        "to": "bin/yt-dlp.exe"
+      },
+      {
+        "from": "node_modules/ffmpeg-static/ffmpeg.exe",
+        "to": "bin/ffmpeg.exe"
+      }
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "sign": null,
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Neon Downloader"
+    }
+  },
+  "allowScripts": {
+    "ffmpeg-static@5.3.0": true
+  }
+}

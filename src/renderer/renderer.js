@@ -1,0 +1,468 @@
+'use strict';
+/* Neon Downloader – Renderer. All business logic lives in the main process. */
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => [...document.querySelectorAll(sel)];
+
+const state = {
+  settings: null,
+  formats: { audio: [], video: [] },
+  mode: 'auto',
+  mediaKind: 'audio',
+  formatId: 'mp3-320',
+  preview: null,        // { kind, video } | { kind:'playlist', ...entries }
+  playlistSelected: new Set(), // entry ids
+  jobs: [],
+  history: [],
+  previewLoading: false,
+};
+
+const fmtDur = (sec) => {
+  if (sec == null || !Number.isFinite(sec)) return '—';
+  sec = Math.round(sec);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+};
+const fmtDate = (v) => (!v || !/^\d{8}$/.test(String(v))) ? null : `${String(v).slice(6, 8)}.${String(v).slice(4, 6)}.${String(v).slice(0, 4)}`;
+const fmtCount = (n) => n == null ? null : n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} Mio. Aufrufe`
+  : n >= 1e3 ? `${(n / 1e3).toFixed(1).replace('.', ',')} Tsd. Aufrufe` : `${n} Aufrufe`;
+const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const statusLabel = (s) => ({ queued: 'Wartet', downloading: 'Lädt', done: 'Fertig', error: 'Fehler', cancelled: 'Abgebrochen' }[s] || s);
+
+function toast(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast ${type === 'info' ? '' : type}`;
+  el.textContent = msg;
+  $('#toastStack').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; setTimeout(() => el.remove(), 320); }, 4200);
+}
+function setStatus(text) { $('#statusText').textContent = text; }
+function setBusy(busy, text) {
+  $('#btnPreview').disabled = busy;
+  if (text !== undefined) setStatus(text);
+}
+
+/* ---------- Tabs ---------- */
+$$('.tab').forEach(btn => btn.addEventListener('click', () => {
+  $$('.tab').forEach(b => b.classList.toggle('active', b === btn));
+  $$('.view').forEach(v => v.classList.toggle('active', v.id === `view-${btn.dataset.tab}`));
+  if (btn.dataset.tab === 'history') refreshHistory();
+  if (btn.dataset.tab === 'settings') { refreshTools(); }
+}));
+
+/* ---------- Window controls ---------- */
+$('#btnMin').addEventListener('click', () => window.neon.minimize());
+$('#btnMax').addEventListener('click', () => window.neon.maximize());
+$('#btnClose').addEventListener('click', () => window.neon.close());
+
+/* ---------- Settings ---------- */
+async function loadSettings() {
+  state.settings = await window.neon.getSettings();
+  $('#targetDir').textContent = state.settings.outputDir || '—';
+  $('#settingsDir').textContent = state.settings.outputDir || '—';
+  state.mediaKind = state.settings.mediaKind || 'audio';
+  state.formatId = state.mediaKind === 'audio' ? (state.settings.audioFormatId || 'mp3-320') : (state.settings.videoFormatId || 'mp4-1080');
+  syncFormatButtons();
+  syncPreviewOptions();
+  // Settings view
+  $('#setMediaKind').value = state.settings.mediaKind || 'audio';
+  $('#setMaxConcurrent').value = String(state.settings.maxConcurrent || 2);
+  $('#setFragments').value = String(state.settings.concurrentFragments || 4);
+  $('#setEmbedMetadata').checked = !!state.settings.embedMetadata;
+  $('#setEmbedThumbnail').checked = !!state.settings.embedThumbnail;
+  $('#setSponsorBlock').checked = !!state.settings.sponsorBlock;
+  $('#setPlaylistSubfolder').checked = !!state.settings.playlistSubfolder;
+  $('#setCheckTools').checked = state.settings.checkToolsOnStart !== false;
+  $('#cookiesPathLabel').textContent = state.settings.cookiesFile || 'Keine – für Altersfreigabe / Premium-Inhalte';
+  fillFormatSelects();
+}
+async function saveSettings(patch) {
+  state.settings = await window.neon.setSettings(patch);
+  $('#targetDir').textContent = state.settings.outputDir || '—';
+  $('#settingsDir').textContent = state.settings.outputDir || '—';
+  syncPreviewOptions();
+}
+function syncPreviewOptions() {
+  if (!state.settings) return;
+  $('#optEmbedMetadata').checked = !!state.settings.embedMetadata;
+  $('#optEmbedThumbnail').checked = !!state.settings.embedThumbnail;
+  $('#optPlaylistSubfolder').checked = !!state.settings.playlistSubfolder;
+  $('#optSponsorBlock').checked = !!state.settings.sponsorBlock;
+  $('#rowPlaylistSubfolder').style.opacity = state.preview?.kind === 'playlist' ? '1' : '.45';
+}
+function fillFormatSelects() {
+  const fill = (sel, list, current) => {
+    sel.innerHTML = list.map(f => `<option value="${f.id}" ${f.id === current ? 'selected' : ''}>${escapeHtml(f.label)}</option>`).join('');
+  };
+  fill($('#setAudioFormat'), state.formats.audio, state.settings?.audioFormatId || 'mp3-320');
+  fill($('#setVideoFormat'), state.formats.video, state.settings?.videoFormatId || 'mp4-1080');
+}
+
+$('#btnPickDir').addEventListener('click', async () => {
+  const dir = await window.neon.pickDir(state.settings?.outputDir);
+  if (dir) saveSettings({ outputDir: dir });
+});
+$('#btnSettingsDir').addEventListener('click', async () => {
+  const dir = await window.neon.pickDir(state.settings?.outputDir);
+  if (dir) saveSettings({ outputDir: dir });
+});
+$('#btnPickCookies').addEventListener('click', async () => {
+  const file = await window.neon.pickFile([{ name: 'Cookies (Netscape)', extensions: ['txt', 'cookies'] }]);
+  if (file) { await saveSettings({ cookiesFile: file }); $('#cookiesPathLabel').textContent = file; }
+});
+$('#setMediaKind').addEventListener('change', e => { state.mediaKind = e.target.value; saveSettings({ mediaKind: state.mediaKind }); syncFormatButtons(); });
+$('#setAudioFormat').addEventListener('change', e => saveSettings({ audioFormatId: e.target.value }));
+$('#setVideoFormat').addEventListener('change', e => saveSettings({ videoFormatId: e.target.value }));
+$('#setMaxConcurrent').addEventListener('change', e => saveSettings({ maxConcurrent: parseInt(e.target.value, 10) }));
+$('#setFragments').addEventListener('change', e => saveSettings({ concurrentFragments: parseInt(e.target.value, 10) }));
+$('#setEmbedMetadata').addEventListener('change', e => saveSettings({ embedMetadata: e.target.checked }));
+$('#setEmbedThumbnail').addEventListener('change', e => saveSettings({ embedThumbnail: e.target.checked }));
+$('#setSponsorBlock').addEventListener('change', e => saveSettings({ sponsorBlock: e.target.checked }));
+$('#setPlaylistSubfolder').addEventListener('change', e => saveSettings({ playlistSubfolder: e.target.checked }));
+$('#setCheckTools').addEventListener('change', e => saveSettings({ checkToolsOnStart: e.target.checked }));
+
+/* ---------- Format picker ---------- */
+function syncFormatButtons() {
+  $$('.media-kind button').forEach(b => b.classList.toggle('active', b.dataset.kind === state.mediaKind));
+  if (state.mediaKind === 'audio') {
+    state.formatId = state.settings?.audioFormatId || 'mp3-320';
+    renderFormatGrid(state.formats.audio, f => `${f.format === 'mp3' ? '320 kbps' : f.format === 'flac' || f.format === 'wav' ? 'Verlustfrei' : 'Beste Qualität'} · Metadaten + Thumbnail`);
+  } else {
+    state.formatId = state.settings?.videoFormatId || 'mp4-1080';
+    renderFormatGrid(state.formats.video, f => `${f.container.toUpperCase()} · Kapitel + Metadaten eingebettet`);
+  }
+}
+function renderFormatGrid(list, hintFn) {
+  $('#formatGrid').innerHTML = list.map(f => `
+    <button class="format-card ${f.id === state.formatId ? 'selected' : ''}" data-format="${f.id}" role="radio" aria-checked="${f.id === state.formatId}">
+      <span class="f-icon">${f.icon}</span>
+      <span><strong>${escapeHtml(f.label)}</strong><small>${escapeHtml(hintFn(f))}</small></span>
+    </button>`).join('');
+  $$('#formatGrid .format-card').forEach(card => card.addEventListener('click', () => {
+    state.formatId = card.dataset.format;
+    if (state.mediaKind === 'audio') saveSettings({ audioFormatId: state.formatId }); else saveSettings({ videoFormatId: state.formatId });
+    syncFormatButtons();
+  }));
+}
+$$('.media-kind button').forEach(b => b.addEventListener('click', () => {
+  state.mediaKind = b.dataset.kind;
+  saveSettings({ mediaKind: state.mediaKind });
+  syncFormatButtons();
+}));
+
+/* ---------- Preview options (live into settings) ---------- */
+$('#optEmbedMetadata').addEventListener('change', e => saveSettings({ embedMetadata: e.target.checked }));
+$('#optEmbedThumbnail').addEventListener('change', e => saveSettings({ embedThumbnail: e.target.checked }));
+$('#optPlaylistSubfolder').addEventListener('change', e => saveSettings({ playlistSubfolder: e.target.checked }));
+$('#optSponsorBlock').addEventListener('change', e => saveSettings({ sponsorBlock: e.target.checked }));
+
+/* ---------- URL / preview ---------- */
+$$('.segmented[data-mode] button, .segmented button[data-mode]').forEach(b => b.addEventListener('click', () => {
+  state.mode = b.dataset.mode;
+  $$('button[data-mode]').forEach(x => x.classList.toggle('active', x === b));
+}));
+$('#btnPaste').addEventListener('click', async () => {
+  const text = await window.neon.readClipboard();
+  if (text) { $('#urlInput').value = text.trim(); $('#urlInput').focus(); }
+  else toast('Zwischenablage ist leer.');
+});
+$('#urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') loadPreview(); });
+$('#btnPreview').addEventListener('click', loadPreview);
+
+async function loadPreview() {
+  const url = $('#urlInput').value.trim();
+  if (!url) { toast('Bitte eine YouTube-URL eingeben.', 'error'); return; }
+  if (!/^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i.test(url)) {
+    toast('Das sieht nicht nach einer YouTube-URL aus.', 'error'); return;
+  }
+  state.previewLoading = true; setBusy(true, 'Vorschau wird geladen …');
+  $('#previewHint').textContent = 'Metadaten werden von YouTube geladen …';
+  try {
+    const preview = await window.neon.fetchPreview(url, state.mode);
+    state.preview = preview;
+    showPreview(preview);
+    setStatus('Vorschau geladen.');
+    $('#previewHint').textContent = preview.kind === 'playlist'
+      ? `Playlist mit ${preview.count} Einträgen geladen.`
+      : 'Bereit zum Herunterladen.';
+  } catch (err) {
+    toast(`Vorschau fehlgeschlagen: ${err.message}`, 'error');
+    setStatus('Fehler beim Laden der Vorschau.');
+    $('#previewHint').textContent = 'Fehler – URL prüfen oder Werkzeuge in den Einstellungen installieren.';
+  } finally {
+    state.previewLoading = false; setBusy(false);
+  }
+}
+
+function showPreview(p) {
+  $('#previewCard').hidden = false;
+  $('#previewKind').textContent = p.kind === 'playlist' ? 'Playlist' : 'Video';
+  $('#previewCount').hidden = p.kind !== 'playlist';
+  if (p.kind === 'playlist') {
+    $('#previewCount').textContent = `${p.count} Einträge`;
+    $('#previewTitle').textContent = p.title;
+    $('#previewSub').textContent = p.uploader ? `von ${p.uploader}` : '';
+    $('#previewExtra').textContent = 'Wähle unten die gewünschten Titel aus – oder lade alles auf einmal.';
+    const thumb = $('#previewThumb');
+    if (p.thumbnail) { thumb.src = p.thumbnail; thumb.hidden = false; } else thumb.hidden = true;
+    state.playlistSelected = new Set(p.entries.map(e => e.id));
+    renderPlaylistList();
+    $('#playlistCard').hidden = false;
+  } else {
+    $('#playlistCard').hidden = true;
+    const v = p.video;
+    $('#previewTitle').textContent = v.title;
+    const parts = [v.uploader, fmtDur(v.duration)].filter(Boolean);
+    $('#previewSub').textContent = parts.join(' · ');
+    const extra = [fmtDate(v.uploadDate), fmtCount(v.viewCount), v.genres?.length ? `Genre: ${v.genres.join(', ')}` : null,
+      v.categories?.length ? v.categories.join(', ') : null].filter(Boolean);
+    $('#previewExtra').textContent = extra.join(' · ');
+    const thumb = $('#previewThumb');
+    if (v.thumbnail) { thumb.src = v.thumbnail; thumb.hidden = false; } else thumb.hidden = true;
+  }
+  syncPreviewOptions();
+  updateDownloadSummary();
+}
+
+/* ---------- Playlist list (chunked rendering for 1000+ entries) ---------- */
+const PL_CHUNK = 200;
+let plRenderCount = PL_CHUNK;
+
+function filteredEntries() {
+  const q = ($('#playlistFilter').value || '').trim().toLowerCase();
+  if (!state.preview || state.preview.kind !== 'playlist') return [];
+  if (!q) return state.preview.entries;
+  return state.preview.entries.filter(e => e.title.toLowerCase().includes(q) || (e.uploader || '').toLowerCase().includes(q));
+}
+function renderPlaylistList() {
+  const entries = filteredEntries();
+  $('#playlistHeadCount').textContent = `– ${entries.length} von ${state.preview?.entries.length || 0} angezeigt`;
+  const shown = entries.slice(0, plRenderCount);
+  const list = $('#playlistList');
+  list.innerHTML = shown.map(e => `
+    <div class="pl-row ${state.playlistSelected.has(e.id) ? '' : 'unchecked'}" data-id="${e.id}">
+      <input type="checkbox" ${state.playlistSelected.has(e.id) ? 'checked' : ''} aria-label="${escapeHtml(e.title)} auswählen">
+      <span class="pl-idx">${e.index}.</span>
+      ${e.thumbnail ? `<img src="${escapeHtml(e.thumbnail)}" alt="" loading="lazy">` : '<span class="q-thumb"></span>'}
+      <span class="pl-main"><span class="pl-title">${escapeHtml(e.title)}</span><span class="pl-sub">${escapeHtml(e.uploader || 'YouTube')}</span></span>
+      <span class="pl-dur">${fmtDur(e.duration)}</span>
+    </div>`).join('') + (entries.length > shown.length
+    ? `<div class="pl-row" style="justify-content:center;color:var(--muted);font-size:12.5px">… weitere ${entries.length - shown.length} Einträge – weiter scrollen zum Laden</div>` : '');
+  list.querySelectorAll('.pl-row[data-id]').forEach(row => {
+    const cb = row.querySelector('input[type="checkbox"]');
+    cb.addEventListener('change', () => {
+      const id = row.dataset.id;
+      if (cb.checked) state.playlistSelected.add(id); else state.playlistSelected.delete(id);
+      row.classList.toggle('unchecked', !cb.checked);
+      updatePlaylistInfo(); updateDownloadSummary();
+    });
+  });
+  updatePlaylistInfo();
+}
+function updatePlaylistInfo() {
+  if (!state.preview || state.preview.kind !== 'playlist') return;
+  $('#playlistSelectionInfo').textContent = `${state.playlistSelected.size} von ${state.preview.entries.length} Titeln ausgewählt.`;
+}
+$('#playlistList').addEventListener('scroll', e => {
+  const el = e.target;
+  if (el.scrollHeight - el.scrollTop - el.clientHeight < 120 && plRenderCount < filteredEntries().length) {
+    plRenderCount += PL_CHUNK;
+    renderPlaylistList();
+  }
+});
+$('#playlistFilter').addEventListener('input', () => { plRenderCount = PL_CHUNK; renderPlaylistList(); });
+$('#btnSelectAll').addEventListener('click', () => { state.playlistSelected = new Set(state.preview.entries.map(e => e.id)); plRenderCount = PL_CHUNK; renderPlaylistList(); updateDownloadSummary(); });
+$('#btnSelectNone').addEventListener('click', () => { state.playlistSelected.clear(); plRenderCount = PL_CHUNK; renderPlaylistList(); updateDownloadSummary(); });
+$('#btnSelectVisible').addEventListener('click', () => { filteredEntries().forEach(e => state.playlistSelected.add(e.id)); renderPlaylistList(); updateDownloadSummary(); });
+
+/* ---------- Download ---------- */
+function updateDownloadSummary() {
+  const el = $('#downloadSummary');
+  if (!state.preview) { el.textContent = ''; return; }
+  if (state.preview.kind === 'playlist') {
+    el.textContent = `${state.playlistSelected.size} Titel · ${state.mediaKind === 'audio' ? 'Audio' : 'Video'} · ${state.formatId}`;
+  } else {
+    el.textContent = `1 Video · ${state.mediaKind === 'audio' ? 'Audio' : 'Video'} · ${state.formatId}`;
+  }
+}
+async function enqueueCurrent() {
+  if (!state.preview) { toast('Zuerst eine Vorschau laden.', 'error'); return; }
+  const payload = {
+    url: $('#urlInput').value.trim(), kind: state.preview.kind,
+    mediaKind: state.mediaKind, formatId: state.formatId,
+    playlistTitle: state.preview.kind === 'playlist' ? state.preview.title : null,
+    title: state.preview.kind === 'playlist' ? state.preview.title : state.preview.video.title,
+    thumb: state.preview.kind === 'playlist' ? state.preview.thumbnail : state.preview.video.thumbnail,
+  };
+  if (state.preview.kind === 'playlist') {
+    const selected = state.preview.entries.filter(e => state.playlistSelected.has(e.id));
+    if (!selected.length) { toast('Keine Titel ausgewählt.', 'error'); return; }
+    // yt-dlp expects 1-based playlist positions
+    payload.playlistItems = selected.map(e => e.index);
+  }
+  const id = await window.neon.enqueue(payload);
+  toast(state.preview.kind === 'playlist'
+    ? `${payload.playlistItems.length} Titel zur Warteschlange hinzugefügt.`
+    : 'Download zur Warteschlange hinzugefügt.', 'success');
+  setStatus('Download gestartet …');
+  return id;
+}
+$('#btnDownload').addEventListener('click', enqueueCurrent);
+$('#btnQueue').addEventListener('click', enqueueCurrent);
+
+/* ---------- Queue rendering ---------- */
+function renderJobs() {
+  const list = $('#queueList');
+  $('#queueEmpty').hidden = state.jobs.length > 0;
+  const active = state.jobs.filter(j => j.status === 'downloading').length;
+  const done = state.jobs.filter(j => j.status === 'done').length;
+  $('#queueCount').textContent = state.jobs.length ? `(${state.jobs.length})` : '';
+  $('#queueSummary').textContent = state.jobs.length ? `${active} aktiv · ${done} fertig` : '';
+  list.innerHTML = state.jobs.map(j => {
+    const pct = Math.round(j.percent || 0);
+    const meta = [
+      j.kind === 'playlist' ? `Playlist${j.playlistTotal ? ` · ${j.playlistIndex || 0}/${j.playlistTotal}` : ''}` : 'Video',
+      j.mediaKind === 'audio' ? 'Audio' : 'Video',
+      j.formatId,
+    ].join(' · ');
+    const detail = j.status === 'downloading'
+      ? (j.currentFile ? `Aktuell: ${escapeHtml(String(j.currentFile).split(/[\\/]/).pop())}` : (j.speed ? `${escapeHtml(j.speed)} · ETA ${escapeHtml(j.eta || '—')}${j.size ? ` · ${escapeHtml(j.size)}` : ''}` : 'Wird gestartet …'))
+      : (j.status === 'done' ? 'Fertig – Metadaten eingebettet' : j.status === 'cancelled' ? 'Abgebrochen' : j.status === 'queued' ? 'Wartet auf freien Slot' : '');
+    const isActive = j.status === 'downloading' || j.status === 'queued';
+    return `<div class="q-item" data-id="${j.id}">
+      <div class="q-top">
+        ${j.thumb ? `<img class="q-thumb" src="${escapeHtml(j.thumb)}" alt="">` : ''}
+        <div class="q-main">
+          <div class="q-title">${escapeHtml(j.title)}</div>
+          <div class="q-meta">${escapeHtml(meta)}</div>
+          ${detail ? `<div class="q-meta">${detail}</div>` : ''}
+        </div>
+        <span class="q-status ${j.status}">${statusLabel(j.status)}</span>
+        <div class="q-actions">
+          ${j.status === 'done' && j.outputFile ? `<button class="icon-btn primary" data-act="open">▶ Öffnen</button><button class="icon-btn" data-act="show">📂 Ordner</button>` : ''}
+          ${isActive ? `<button class="icon-btn" data-act="cancel">Abbrechen</button>` : ''}
+          ${j.status === 'error' ? `<button class="icon-btn" data-act="retry">↻ Erneut</button>` : ''}
+          <button class="icon-btn icon-only" data-act="remove" aria-label="Entfernen">✕</button>
+        </div>
+      </div>
+      ${j.status === 'downloading' ? `<div class="progress-track"><div class="progress-fill ${pct <= 0 ? 'indeterminate' : ''}" style="width:${pct}%"></div></div>
+        <div class="q-progress-row"><span>${pct}%</span><span>${escapeHtml(j.speed || '')}${j.eta ? ` · ETA ${escapeHtml(j.eta)}` : ''}</span></div>` : ''}
+      ${j.status === 'error' && j.error ? `<div class="q-error">${escapeHtml(j.error)}</div>` : ''}
+      ${j.status === 'done' && j.outputFile ? `<div class="q-file">📄 ${escapeHtml(j.outputFile)}</div>` : ''}
+    </div>`;
+  }).join('');
+  list.querySelectorAll('.q-item').forEach(item => {
+    const job = state.jobs.find(x => x.id === item.dataset.id);
+    item.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', async () => {
+      const act = btn.dataset.act;
+      if (act === 'cancel') await window.neon.cancelDownload(job.id);
+      if (act === 'remove') await window.neon.removeDownload(job.id);
+      if (act === 'open' && job.outputFile) window.neon.openPath(job.outputFile);
+      if (act === 'show' && job.outputFile) window.neon.showItem(job.outputFile);
+      if (act === 'retry') {
+        const { id, ...rest } = job;
+        await window.neon.enqueue({ ...rest, title: job.title, thumb: job.thumb });
+        await window.neon.removeDownload(job.id);
+      }
+    }));
+  });
+}
+$('#btnClearFinished').addEventListener('click', async () => { await window.neon.clearFinished(); refreshJobs(); });
+
+async function refreshJobs() { state.jobs = await window.neon.listDownloads(); renderJobs(); }
+window.neon.on('download:changed', () => refreshJobs());
+window.neon.on('download:progress', (p) => {
+  const job = state.jobs.find(j => j.id === p.id);
+  if (job) Object.assign(job, p);
+  // Patch only the progress bar in place to avoid full re-render churn.
+  const item = document.querySelector(`.q-item[data-id="${p.id}"]`);
+  if (item) {
+    const fill = item.querySelector('.progress-fill');
+    const pct = Math.round(p.percent || 0);
+    if (fill) { fill.style.width = `${pct}%`; fill.classList.toggle('indeterminate', pct <= 0); }
+    const row = item.querySelector('.q-progress-row');
+    if (row) row.innerHTML = `<span>${pct}%</span><span>${escapeHtml(p.speed || '')}${p.eta ? ` · ETA ${escapeHtml(p.eta)}` : ''}</span>`;
+  }
+});
+
+/* ---------- History ---------- */
+async function refreshHistory() {
+  state.history = await window.neon.getHistory();
+  $('#historyBadge').hidden = !state.history.length;
+  $('#historyBadge').textContent = state.history.length;
+  $('#historyEmpty').hidden = state.history.length > 0;
+  $('#historyList').innerHTML = state.history.map(h => `
+    <div class="q-item">
+      <div class="q-top">
+        ${h.thumb ? `<img class="q-thumb" src="${escapeHtml(h.thumb)}" alt="">` : ''}
+        <div class="q-main">
+          <div class="q-title">${escapeHtml(h.title)}</div>
+          <div class="q-meta">${h.kind === 'playlist' ? `Playlist: ${escapeHtml(h.playlistTitle || '')}` : 'Video'} · ${h.mediaKind === 'audio' ? 'Audio' : 'Video'} · ${escapeHtml(h.formatId || '')} · ${new Date(h.finishedAt || Date.now()).toLocaleString('de-DE')}</div>
+          ${h.outputFile ? `<div class="q-file">📄 ${escapeHtml(h.outputFile)}</div>` : ''}
+        </div>
+        <div class="q-actions">
+          ${h.outputFile ? `<button class="icon-btn primary" data-act="open">▶ Öffnen</button><button class="icon-btn" data-act="show">📂 Ordner</button>` : ''}
+          <button class="icon-btn icon-only" data-act="remove" aria-label="Entfernen">✕</button>
+        </div>
+      </div>
+    </div>`).join('');
+  $$('#historyList .q-item').forEach((item, i) => {
+    const h = state.history[i];
+    item.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', async () => {
+      if (b.dataset.act === 'open' && h.outputFile) window.neon.openPath(h.outputFile);
+      if (b.dataset.act === 'show' && h.outputFile) window.neon.showItem(h.outputFile);
+      if (b.dataset.act === 'remove') { await window.neon.removeHistory(h.id); refreshHistory(); }
+    }));
+  });
+}
+$('#btnClearHistory').addEventListener('click', async () => { await window.neon.clearHistory(); refreshHistory(); });
+
+/* ---------- Tools ---------- */
+async function refreshTools() {
+  try {
+    const st = await window.neon.toolStatus();
+    const yt = $('#toolYtDlp'), ff = $('#toolFfmpeg');
+    yt.textContent = st.ytDlp.ok ? `✓ ${st.ytDlp.version} (${st.ytDlp.bundled ? 'mitgeliefert' : 'PATH'})` : `✗ nicht gefunden – ${st.ytDlp.path}`;
+    ff.textContent = st.ffmpeg.ok ? `✓ ${st.ffmpeg.version.split(' ').slice(0, 3).join(' ')} (${st.ffmpeg.bundled ? 'mitgeliefert' : 'PATH'})` : '✗ nicht gefunden';
+    const el = $('#toolStatus');
+    el.className = `tool-status ${st.ytDlp.ok && st.ffmpeg.ok ? 'ok' : st.ytDlp.ok || st.ffmpeg.ok ? '' : 'bad'}`;
+    $('#toolStatusText').textContent = st.ytDlp.ok && st.ffmpeg.ok ? 'Werkzeuge bereit' : st.ytDlp.ok ? 'yt-dlp ✓ · FFmpeg fehlt' : 'yt-dlp fehlt – installieren';
+  } catch (err) { $('#toolStatusText').textContent = 'Werkzeug-Prüfung fehlgeschlagen'; }
+}
+$('#toolStatus').addEventListener('click', refreshTools);
+$('#btnInstallYtDlp').addEventListener('click', async () => {
+  $('#btnInstallYtDlp').disabled = true;
+  $('#toolProgress').hidden = false;
+  $('#toolProgress').textContent = 'yt-dlp wird heruntergeladen …';
+  try {
+    const st = await window.neon.installYtDlp();
+    $('#toolProgress').textContent = `yt-dlp ${st.ytDlp.version || ''} installiert.`;
+    toast('yt-dlp erfolgreich installiert/aktualisiert.', 'success');
+  } catch (err) {
+    $('#toolProgress').textContent = `Installation fehlgeschlagen: ${err.message}`;
+    toast(`yt-dlp-Installation fehlgeschlagen: ${err.message}`, 'error');
+  } finally {
+    $('#btnInstallYtDlp').disabled = false;
+    await refreshTools();
+  }
+});
+window.neon.on('tools:progress', (p) => {
+  if (!$('#toolProgress').hidden) $('#toolProgress').textContent = `yt-dlp wird heruntergeladen … ${p.percent}%`;
+});
+
+/* ---------- Init ---------- */
+(async function init() {
+  try {
+    const info = await window.neon.info();
+    $('#appVersion').textContent = `v${info.version}`;
+    $('#statusVersion').textContent = `Neon Downloader ${info.version} · Electron`;
+  } catch {}
+  state.formats = await window.neon.formats();
+  await loadSettings();
+  renderJobs();
+  refreshHistory();
+  if (state.settings?.checkToolsOnStart !== false) refreshTools();
+  else refreshTools();
+  // Auto-load preview when a URL is pasted into the input via Ctrl+V.
+  $('#urlInput').addEventListener('paste', () => setTimeout(() => { if ($('#urlInput').value.trim()) loadPreview(); }, 60));
+})();
