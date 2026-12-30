@@ -89,3 +89,8 @@
 - Renderer: Playlist-Auswahl per Position statt Video-ID (Duplikate); Format-Karten kleben jetzt; Double-Click-Schutz + try/catch beim Enqueue.
 - main: Update-Installer erst nach vollständigem Download umbenennen; `shell:open-path` prüft Existenz.
 - Tests: 23/23 Unit-Tests; E2E (`scripts/e2e-smoke.js`) mit echtem yt-dlp: Preview, MP3/WAV/M4A/FLAC/Opus/MP4-360 inkl. Extensions-Prüfung, Cancel, History – alles grün. Playlist-E2E weiterhin Best-Effort (YouTube API 400 ohne Cookies in dieser Umgebung), per Unit-Tests abgedeckt.
+
+## Release 1.0.3
+
+- Release v1.0.3 veröffentlicht: `Neon.Downloader.Setup.1.0.3.exe` (182.430.196 Bytes), unsigned NSIS.
+- Enthält den Fehler-Sweep (Warteschlange, Playlist-Auswahl, Formate, Fortschritt, Update-Atomizität). Bestehende Installationen ab 1.0.2 aktualisieren sich automatisch.
