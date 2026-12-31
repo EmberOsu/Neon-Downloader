@@ -35,7 +35,7 @@ function toast(msg, type = 'info') {
   el.className = `toast ${type === 'info' ? '' : type}`;
   el.textContent = msg;
   $('#toastStack').appendChild(el);
-  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; setTimeout(() => el.remove(), 320); }, 4200);
+  setTimeout(() => { el.classList.add('leaving'); setTimeout(() => el.remove(), 360); }, 4200);
 }
 function setStatus(text) { $('#statusText').textContent = text; }
 function setBusy(busy, text) {
