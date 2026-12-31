@@ -48,7 +48,6 @@ $$('.tab').forEach(btn => btn.addEventListener('click', () => {
   $$('.tab').forEach(b => b.classList.toggle('active', b === btn));
   $$('.view').forEach(v => v.classList.toggle('active', v.id === `view-${btn.dataset.tab}`));
   if (btn.dataset.tab === 'history') refreshHistory();
-  if (btn.dataset.tab === 'settings' && !state.update.downloading) checkUpdate(true);
   if (btn.dataset.tab === 'settings') { refreshTools(); refreshLog(); }
 }));
 
