@@ -114,3 +114,9 @@
 - **Bearbeitbares Dateiname-Template:** Einstellungen → „Dateinamen (Template)“: getrennt für Einzel-/Playlist-Downloads, Variablen-Chips (Klick = Einfügen an Cursor), Presets (Nur Titel / Künstler – Titel / Datum / Titel). `sanitizeOutputTemplate()` validiert (Placeholder Pflicht, `%(ext)s` wird ergänzt, `..`/Drive-Präfix abgelehnt); `buildDownloadArgs()` nutzt die Templates statt hartkodierter Werte.
 - **URL-Übernahme ohne Copy-Paste:** Deep Link `neon-downloader://download?url=<kodiert>` (Protokoll in `package.json` build + `setAsDefaultProtocolClient`, `second-instance`/`open-url`, Pending-Queue bis `did-finish-load`, Test-Button in den Einstellungen) sowie Clipboard-Überwachung (2 s-Polling im Main-Prozess, `clipboardWatch`-Schalter, `clipboard:url`-Event; Renderer überspringt, wenn der Nutzer gerade tippt).
 - Version auf 1.2.0 angehoben. Tests: 31/31 (5 neue in `tests/features.test.js`), `npm run check` OK.
+
+## Release 1.4.0 (2026-12-31)
+
+- Download-Ansicht im Verlauf-Stil aufgehübscht (erhöhte Karten, vertiefte Felder, Pill-Segmented-Control, Thumbnail-Schatten, Warteschlange).
+- Fix: Keine Update-Meldung mehr beim Öffnen der Einstellungen – Prüfung nur noch per „Nach Updates suchen“.
+- Version auf 1.4.0 angehoben. Tests: 31/31, `npm run check` OK.
