@@ -231,7 +231,7 @@ $('#urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') loadPre
 $('#btnPreview').addEventListener('click', loadPreview);
 
 /* ---------- Batch (multiple URLs) ---------- */
-const YT_URL_RE = /^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i;
+const HTTP_URL_RE = /^https?:\/\/.+/i;
 function extractBatchUrls(text) {
   const urls = [], seen = new Set();
   for (const rawLine of String(text || '').split(/\r?\n/)) {
@@ -240,7 +240,7 @@ function extractBatchUrls(text) {
     const m = line.match(/https?:\/\/[^\s<>"')\]]+/i);
     if (!m) continue;
     const url = m[0].replace(/[.,;]+$/, '');
-    if (YT_URL_RE.test(url) && !seen.has(url)) { seen.add(url); urls.push(url); }
+    if (HTTP_URL_RE.test(url) && !seen.has(url)) { seen.add(url); urls.push(url); }
   }
   return urls;
 }
@@ -265,7 +265,7 @@ let batchBusy = false;
 $('#btnBatchDownload').addEventListener('click', async () => {
   if (batchBusy) return;
   const urls = updateBatchInfo();
-  if (!urls.length) { toast('Bitte mindestens eine gültige YouTube-URL eingeben.', 'error'); return; }
+  if (!urls.length) { toast('Bitte mindestens eine gültige URL eingeben.', 'error'); return; }
   batchBusy = true;
   try {
     const result = await window.neon.enqueueBatch({ urls, mode: state.mode, mediaKind: state.mediaKind, formatId: state.formatId });
@@ -298,12 +298,12 @@ window.neon.on('clipboard:url', ({ url } = {}) => adoptExternalUrl(url, { fromCl
 
 async function loadPreview() {
   const url = $('#urlInput').value.trim();
-  if (!url) { toast('Bitte eine YouTube-URL eingeben.', 'error'); return; }
-  if (!/^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i.test(url)) {
-    toast('Das sieht nicht nach einer YouTube-URL aus.', 'error'); return;
+  if (!url) { toast('Bitte eine URL eingeben.', 'error'); return; }
+  if (!HTTP_URL_RE.test(url)) {
+    toast('Bitte eine gültige URL eingeben (http/https).', 'error'); return;
   }
   state.previewLoading = true; setBusy(true, 'Vorschau wird geladen …');
-  $('#previewHint').textContent = 'Metadaten werden von YouTube geladen …';
+  $('#previewHint').textContent = 'Metadaten werden geladen …';
   try {
     const preview = await window.neon.fetchPreview(url, state.mode);
     state.preview = preview;

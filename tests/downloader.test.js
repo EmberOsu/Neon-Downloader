@@ -3,21 +3,23 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const d = require('../src/downloader');
 
-test('detectUrlKind', () => {
+test('detectUrlKind: any valid http(s) URL is downloadable', () => {
   assert.equal(d.detectUrlKind('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'video');
   assert.equal(d.detectUrlKind('https://youtu.be/dQw4w9WgXcQ'), 'video');
-  assert.equal(d.detectUrlKind('https://www.youtube.com/playlist?list=PLabc123'), 'playlist');
-  assert.equal(d.detectUrlKind('https://music.youtube.com/playlist?list=PLabc123'), 'playlist');
-  assert.equal(d.detectUrlKind('https://www.youtube.com/watch?v=x&list=PLabc'), 'video'); // watch wins, user can switch mode
-  assert.equal(d.detectUrlKind('https://example.com/watch?v=x'), 'unknown');
+  assert.equal(d.detectUrlKind('https://www.youtube.com/playlist?list=PLabc123'), 'video'); // playlist decided by yt-dlp preview
+  assert.equal(d.detectUrlKind('https://vimeo.com/123456'), 'video');
+  assert.equal(d.detectUrlKind('http://soundcloud.com/artist/track'), 'video');
+  assert.equal(d.detectUrlKind('ftp://example.com/x'), 'unknown');
+  assert.equal(d.detectUrlKind('https://'), 'unknown');
   assert.equal(d.detectUrlKind(''), 'unknown');
   assert.equal(d.detectUrlKind('keine url'), 'unknown');
 });
 
-test('resolveKind honors mode', () => {
-  assert.equal(d.resolveKind('https://www.youtube.com/playlist?list=PL1', 'auto'), 'playlist');
+test('resolveKind honors mode, auto defers to yt-dlp', () => {
+  assert.equal(d.resolveKind('https://www.youtube.com/playlist?list=PL1', 'auto'), 'auto');
   assert.equal(d.resolveKind('https://www.youtube.com/playlist?list=PL1', 'video'), 'video');
   assert.equal(d.resolveKind('https://youtu.be/abc', 'playlist'), 'playlist');
+  assert.equal(d.resolveKind('https://vimeo.com/123', 'auto'), 'auto');
 });
 
 test('preview args: playlist uses flat-playlist (fast for 1000+)', () => {
@@ -27,6 +29,13 @@ test('preview args: playlist uses flat-playlist (fast for 1000+)', () => {
   assert.equal(args.at(-1), 'https://www.youtube.com/playlist?list=PL1');
   const v = d.buildPreviewArgs('https://youtu.be/abc', 'video');
   assert.ok(!v.includes('--flat-playlist'));
+});
+
+test('preview args: auto uses flat-playlist without --no-playlist (yt-dlp decides)', () => {
+  const args = d.buildPreviewArgs('https://vimeo.com/123456', 'auto');
+  assert.ok(args.includes('--flat-playlist'));
+  assert.ok(!args.includes('--no-playlist'));
+  assert.equal(args.at(-1), 'https://vimeo.com/123456');
 });
 
 test('audio download args embed metadata/thumbnail, convert to mp3 320', () => {

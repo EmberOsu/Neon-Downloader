@@ -5,9 +5,9 @@
 <h1 align="center">Neon Downloader</h1>
 
 <p align="center">
-  Moderner <strong>Electron</strong>-YouTube-Downloader mit dunklem NEON-Design –<br>
-  Einzelvideos und Playlists mit über 1.000 Titeln, vollständige Metadaten
-  und Cover direkt in der Datei.
+  Moderner <strong>Electron</strong>-Media-Downloader & Konverter mit dunklem NEON-Design –<br>
+  Einzelvideos und Playlists von YouTube, Vimeo, SoundCloud, Twitch u. v. m. –
+  mit über 1.000 Titeln, vollständige Metadaten und Cover direkt in der Datei.
 </p>
 
 <p align="center">
@@ -22,13 +22,13 @@
 
 ## Überblick
 
-Der Neon Downloader lädt YouTube-Videos und Songs als Audio oder Video
-herunter und bettet die Metadaten direkt in die Datei ein: Titel, Künstler,
-Album, Tracknummer, Datum, Genre, Beschreibung, Aufrufzahl und Thumbnail.
-Playlists werden mit einem einzigen yt-dlp-Lauf verarbeitet, ohne jeden
-Titel einzeln abzufragen. Alles läuft lokal auf deinem Rechner –
-die einzige Verbindung nach außen sind YouTube und die GitHub-Releases
-(für yt-dlp und Updates).
+Der Neon Downloader lädt Videos und Musik von über 1.000 Seiten (YouTube,
+Vimeo, SoundCloud, Twitch u. v. m.) als Audio oder Video herunter und bettet
+die Metadaten direkt in die Datei ein: Titel, Künstler, Album, Tracknummer,
+Datum, Genre, Beschreibung, Aufrufzahl und Thumbnail. Playlists werden mit
+einem einzigen yt-dlp-Lauf verarbeitet, ohne jeden Titel einzeln abzufragen.
+Alles läuft lokal auf deinem Rechner – die Verbindung nach außen sind die
+Quellseiten und die GitHub-Releases (für yt-dlp und Updates).
 
 ## Funktionen
 
@@ -81,7 +81,7 @@ selbstständig über die Einstellungen.
 
 ## Schnellstart
 
-1. App starten und eine YouTube-URL in das Eingabefeld einfügen.
+1. App starten und eine Video-URL (z. B. YouTube, Vimeo, SoundCloud) in das Eingabefeld einfügen.
 2. „Vorschau laden“ – bei Playlists die gewünschten Titel auswählen.
 3. Format und Medientyp wählen und auf „Herunterladen“ klicken.
 4. Die fertige Datei erscheint in der Warteschlange und im Verlauf – per „Öffnen“ direkt abspielen.
@@ -111,7 +111,7 @@ assets/                 # Icon (.ico / .png)
 ```
 
 Sicherheit: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`;
-es werden nur YouTube-URLs akzeptiert, und beim Update wird der Installer-Pfad
+es werden nur http(s)-URLs akzeptiert, und beim Update wird der Installer-Pfad
 auf den internen `updates`-Ordner beschränkt. Die JS-Runtime für yt-dlp-PO-Tokens
 ist die mitgelieferte Electron-Node-Umgebung – keine separate Installation nötig.
 

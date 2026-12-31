@@ -154,11 +154,15 @@ class DownloadEngine {
   }
 
   async fetchPreview(url, mode) {
-    if (!isValidUrl(url)) throw new Error('Bitte eine gültige YouTube-URL eingeben.');
-    const kind = resolveKind(url, mode);
-    const { stdout } = await runCapture(this.paths().ytDlp, buildPreviewArgs(url, kind, this.jsRuntimePath), { timeoutMs: kind === 'playlist' ? 180000 : 90000, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+    if (!isValidUrl(url)) throw new Error('Bitte eine gültige URL eingeben.');
+    const kind = resolveKind(url, mode); // 'video' | 'playlist' | 'auto'
+    const timeoutMs = kind === 'video' ? 90000 : 180000;
+    const { stdout } = await runCapture(this.paths().ytDlp, buildPreviewArgs(url, kind, this.jsRuntimePath), { timeoutMs, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
     const info = JSON.parse(stdout);
-    if (kind === 'playlist') {
+    // In 'auto' mode yt-dlp decides: playlists come back with entries.
+    const isPlaylist = kind === 'playlist'
+      || (kind === 'auto' && (info._type === 'playlist' || (Array.isArray(info.entries) && info.entries.length > 0)));
+    if (isPlaylist) {
       const entriesRaw = Array.isArray(info.entries) ? info.entries : [];
       const entries = entriesRaw.map((e, i) => normalizePlaylistEntry(e, i)).filter(Boolean);
       if (!entries.length) throw new Error('Keine Einträge in dieser Playlist gefunden.');
@@ -179,7 +183,7 @@ class DownloadEngine {
 
   enqueue({ url, kind, mediaKind, formatId, settings, playlistItems, playlistTitle, title, thumb, outputDir: outputDirParam }) {
     const outputDir = outputDirParam || (settings && settings.outputDir);
-    if (!isValidUrl(url)) throw new Error('Bitte eine gültige YouTube-URL eingeben.');
+    if (!isValidUrl(url)) throw new Error('Bitte eine gültige URL eingeben.');
     if (!['video', 'playlist'].includes(kind)) throw new Error('Unbekannter Download-Typ.');
     if (!['audio', 'video'].includes(mediaKind)) throw new Error('Unbekannter Medientyp.');
     if (!outputDir) throw new Error('Kein Zielordner festgelegt. Bitte in den Einstellungen einen Ordner wählen.');

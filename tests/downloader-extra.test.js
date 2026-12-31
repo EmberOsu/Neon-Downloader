@@ -43,12 +43,14 @@ test('audio format ids map to their own --audio-format (m4a-256 must not become 
   }
 });
 
-test('detectUrlKind: spoofed hosts rejected', () => {
-  assert.equal(d.detectUrlKind('https://youtube.com.evil.com/watch?v=x'), 'unknown');
-  assert.equal(d.detectUrlKind('https://notyoutube.com/watch?v=x'), 'unknown');
-  assert.equal(d.isValidUrl('https://youtube.com.evil.com/watch?v=x'), false);
+test('URL validity is host-agnostic (any http(s) host)', () => {
+  assert.equal(d.detectUrlKind('https://youtube.com.evil.com/watch?v=x'), 'video');
+  assert.equal(d.detectUrlKind('https://notyoutube.com/watch?v=x'), 'video');
+  assert.equal(d.isValidUrl('https://vimeo.com/123'), true);
   assert.equal(d.isValidUrl('https://www.youtube.com/watch?v=abc'), true);
   assert.equal(d.isValidUrl('https://www.youtube.com/watch?v=abc&list=PL1'), true);
+  assert.equal(d.isValidUrl('ftp://example.com/x'), false);
+  assert.equal(d.isValidUrl('keine url'), false);
 });
 
 test('buildDownloadArgs: unknown format falls back, empty playlistItems ignored', () => {

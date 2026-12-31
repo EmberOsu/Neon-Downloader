@@ -35,16 +35,16 @@
     <!-- ============ DOWNLOAD VIEW ============ -->
     <section id="view-download" class="view active">
       <div class="hero">
-        <h1>YouTube herunterladen.<br><span>Mit allen Metadaten.</span></h1>
-        <p>Einzelne Songs und Playlists – auch mit über 1.000 Titeln. Titel, Künstler, Album, Thumbnail und Kapitel werden direkt in die Datei eingebettet.</p>
+        <h1>Videos &amp; Musik herunterladen.<br><span>Als MP3, Video &amp; mehr.</span></h1>
+        <p>Einzelne Titel und Playlists von YouTube, Vimeo, SoundCloud, Twitch und vielen weiteren Seiten – auch mit über 1.000 Einträgen. Titel, Künstler, Album, Thumbnail und Kapitel werden direkt in die Datei eingebettet.</p>
       </div>
 
       <!-- URL input -->
       <div class="card input-card">
-        <label class="field-label" for="urlInput">YouTube-URL</label>
+        <label class="field-label" for="urlInput">URL</label>
         <div class="url-row">
           <span class="url-icon">🔗</span>
-          <input id="urlInput" type="url" placeholder="https://www.youtube.com/watch?v=…  oder  https://www.youtube.com/playlist?list=…" autocomplete="off" spellcheck="false">
+          <input id="urlInput" type="url" placeholder="https://… – z. B. YouTube, Vimeo, SoundCloud, Twitch …" autocomplete="off" spellcheck="false">
           <button class="btn ghost" id="btnPaste" title="Zwischenablage einfügen">Einfügen</button>
           <button class="btn primary" id="btnPreview">Vorschau laden</button>
         </div>
@@ -68,7 +68,7 @@
           <h3>Mehrere URLs auf einmal</h3>
           <span class="muted small" id="batchInfo"></span>
         </div>
-        <textarea id="batchInput" rows="4" placeholder="Eine YouTube-URL pro Zeile …&#10;https://www.youtube.com/watch?v=…&#10;https://youtu.be/…&#10;https://www.youtube.com/playlist?list=…" autocomplete="off" spellcheck="false"></textarea>
+        <textarea id="batchInput" rows="4" placeholder="Eine URL pro Zeile …&#10;https://www.youtube.com/watch?v=…&#10;https://vimeo.com/…&#10;https://soundcloud.com/…" autocomplete="off" spellcheck="false"></textarea>
         <div class="row-between">
           <span class="muted small">Wird mit dem aktuell gewählten Medientyp und Format heruntergeladen. Playlists werden vollständig übernommen.</span>
           <span>

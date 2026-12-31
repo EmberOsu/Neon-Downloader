@@ -193,7 +193,7 @@ function createWindow() {
   });
 }
 
-// Poll the clipboard for YouTube URLs and forward new ones to the renderer.
+// Poll the clipboard for media URLs and forward new ones to the renderer.
 // The renderer decides whether to act (e.g. it skips auto-loading while the
 // URL input itself is being edited).
 function startClipboardWatch() {

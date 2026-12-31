@@ -15,7 +15,7 @@ test('parseUrlList: multiline, dedup, embedded URL, comments, invalid lines', ()
     'https://www.youtube.com/watch?v=abc', // duplicate
     'Siehe https://www.youtube.com/watch?v=ghi. Ende', // embedded, trailing dot
     '',
-    'https://example.com/nope',
+    'https://vimeo.com/123',
     'keine url hier',
     'https://music.youtube.com/playlist?list=PL1',
   ].join('\n');
@@ -24,9 +24,10 @@ test('parseUrlList: multiline, dedup, embedded URL, comments, invalid lines', ()
     'https://www.youtube.com/watch?v=abc',
     'https://youtu.be/def',
     'https://www.youtube.com/watch?v=ghi',
+    'https://vimeo.com/123',
     'https://music.youtube.com/playlist?list=PL1',
   ]);
-  assert.deepEqual(invalid, ['https://example.com/nope', 'keine url hier']);
+  assert.deepEqual(invalid, ['keine url hier']);
   assert.deepEqual(d.parseUrlList(''), { urls: [], invalid: [] });
   assert.deepEqual(d.parseUrlList(null), { urls: [], invalid: [] });
 });
@@ -47,7 +48,8 @@ test('parseDeepLinkUrl: canonical form, embedded fallback, rejection', () => {
   const yt = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
   assert.equal(d.parseDeepLinkUrl(`neon-downloader://download?url=${encodeURIComponent(yt)}`), yt);
   assert.equal(d.parseDeepLinkUrl('neon-downloader://https://youtu.be/abc'), 'https://youtu.be/abc');
-  assert.equal(d.parseDeepLinkUrl('neon-downloader://download?url=https://example.com/x'), null);
+  assert.equal(d.parseDeepLinkUrl('neon-downloader://download?url=https://example.com/x'), 'https://example.com/x');
+  assert.equal(d.parseDeepLinkUrl('neon-downloader://download?url=keine-url'), null);
   assert.equal(d.parseDeepLinkUrl('https://www.youtube.com/watch?v=abc'), null); // not a deep link
   assert.equal(d.parseDeepLinkUrl('neon-downloader://download'), null);
   assert.equal(d.parseDeepLinkUrl(42), null);

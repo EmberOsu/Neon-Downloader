@@ -26,24 +26,26 @@ const VIDEO_FORMATS = [
 function getAudioFormat(id) { return AUDIO_FORMATS.find(f => f.id === id) || AUDIO_FORMATS[0]; }
 function getVideoFormat(id) { return VIDEO_FORMATS.find(f => f.id === id) || VIDEO_FORMATS[0]; }
 
-/** Detect the URL kind. Returns 'playlist' | 'video' | 'unknown'. */
+/**
+ * Detect the URL kind. Any valid http(s) URL is a downloadable media URL;
+ * whether it is a single video or a playlist is decided by yt-dlp during
+ * the preview (see buildPreviewArgs / engine.fetchPreview), not by the URL.
+ * Returns 'video' | 'unknown'.
+ */
 function detectUrlKind(url) {
-  if (typeof url !== 'string' || !url.trim()) return 'unknown';
-  try {
-    const u = new URL(url.trim());
-    if (!/(^|\.)(youtube\.com|youtu\.be|music\.youtube\.com)$/i.test(u.hostname)) return 'unknown';
-    const hasList = u.searchParams.has('list') && u.searchParams.get('list');
-    if (u.pathname === '/playlist' && hasList) return 'playlist';
-    if (u.pathname.startsWith('/playlist') && hasList) return 'playlist';
-    // watch?v=…&list=… → treat as single video; user can switch to playlist mode.
-    return 'video';
-  } catch { return 'unknown'; }
+  return isValidUrl(url) ? 'video' : 'unknown';
 }
 
-function isValidUrl(url) { return detectUrlKind(url) !== 'unknown'; }
+function isValidUrl(url) {
+  if (typeof url !== 'string' || !url.trim()) return false;
+  try {
+    const u = new URL(url.trim());
+    return (u.protocol === 'http:' || u.protocol === 'https:') && !!u.hostname;
+  } catch { return false; }
+}
 
 // ---------- Batch URL list ----------
-// Split free-form text (textarea or imported file) into YouTube URLs.
+// Split free-form text (textarea or imported file) into URLs.
 // One URL per line; a URL embedded in surrounding text is extracted.
 // Duplicates are removed, order is preserved. Lines starting with '#' are
 // treated as comments and skipped.
@@ -85,9 +87,9 @@ function sanitizeOutputTemplate(template, fallback = DEFAULT_OUTPUT_TEMPLATE) {
 }
 
 // ---------- Deep link ----------
-// Accepts `neon-downloader://download?url=<encoded YouTube URL>` (the form
+// Accepts `neon-downloader://download?url=<encoded URL>` (the form
 // the app itself uses) and falls back to extracting an embedded http(s) URL.
-// Returns the validated YouTube URL or null.
+// Returns the validated URL or null.
 function parseDeepLinkUrl(arg) {
   if (typeof arg !== 'string' || !arg.startsWith('neon-downloader://')) return null;
   try {
@@ -103,11 +105,14 @@ function parseDeepLinkUrl(arg) {
   return null;
 }
 
-/** Resolve effective kind from user-selected mode: auto | video | playlist */
+/**
+ * Resolve effective kind from user-selected mode: auto | video | playlist.
+ * 'auto' is kept as-is: yt-dlp decides video vs. playlist during preview.
+ */
 function resolveKind(url, mode) {
   if (mode === 'playlist') return 'playlist';
   if (mode === 'video') return 'video';
-  return detectUrlKind(url) === 'playlist' ? 'playlist' : 'video';
+  return 'auto';
 }
 
 /**
@@ -118,8 +123,10 @@ function resolveKind(url, mode) {
 function buildPreviewArgs(url, kind, jsRuntimePath = null) {
   const jsArgs = jsRuntimePath ? ['--js-runtimes', `node:${jsRuntimePath}`] : [];
   const base = ['--no-warnings', '--skip-download', '--dump-single-json', '--no-playlist', '--socket-timeout', '30', ...jsArgs];
-  if (kind === 'playlist') {
+  if (kind === 'playlist' || kind === 'auto') {
     // flat-playlist already means: list only, no downloads. No --playlist-end (default = all).
+    // In 'auto' mode we deliberately omit --no-playlist so yt-dlp itself decides
+    // whether the URL is a single video or a playlist.
     return ['--no-warnings', '--skip-download', '--dump-single-json', '--flat-playlist', '--socket-timeout', '30', ...jsArgs, url];
   }
   return [...base, url];
@@ -271,18 +278,20 @@ function isPostProcessing(line) { return POST_RE.test(String(line || '').trim())
 /** Normalize a flat-playlist JSON entry into a UI-friendly shape. */
 function normalizePlaylistEntry(entry, index) {
   if (!entry || typeof entry !== 'object') return null;
+  const rawUrl = typeof entry.url === 'string' ? entry.url : '';
+  const fullUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : null;
   let id = entry.id || null;
-  if (!id && entry.url) {
-    const u = String(entry.url);
-    id = u.includes('v=') ? u.split('v=')[1]?.split('&')[0] : null;
-    if (!id) { const m = u.match(/youtu\.be\/([^/?#&]+)/); if (m) id = m[1]; }
+  if (!id && rawUrl) {
+    id = rawUrl.includes('v=') ? rawUrl.split('v=')[1]?.split('&')[0] : null;
+    if (!id) { const m = rawUrl.match(/youtu\.be\/([^/?#&]+)/); if (m) id = m[1]; }
   }
+  if (!id && fullUrl) id = fullUrl; // generic extractors: the URL is the identity
   if (!id) return null;
   return {
     index: index + 1,
     id,
     title: entry.title || '(Ohne Titel)',
-    url: `https://www.youtube.com/watch?v=${id}`,
+    url: fullUrl || `https://www.youtube.com/watch?v=${id}`,
     duration: typeof entry.duration === 'number' ? entry.duration : null,
     uploader: entry.uploader || entry.channel || null,
     thumbnail: entry.thumbnails?.slice(-1)[0]?.url || entry.thumbnail || null,

@@ -18,7 +18,7 @@ const valid = { url: 'https://www.youtube.com/watch?v=abc', kind: 'video', media
 
 test('enqueue validation rejects bad url / kind / mediaKind / missing outputDir', () => {
   const { engine } = makeEngine();
-  assert.throws(() => engine.enqueue({ ...valid, url: 'https://example.com/x' }), /gültige YouTube-URL/);
+  assert.throws(() => engine.enqueue({ ...valid, url: 'keine url' }), /gültige URL/);
   assert.throws(() => engine.enqueue({ ...valid, kind: 'channel' }), /Download-Typ/);
   assert.throws(() => engine.enqueue({ ...valid, mediaKind: 'image' }), /Medientyp/);
   assert.throws(() => engine.enqueue({ ...valid, settings: {} }), /Zielordner/);
@@ -90,5 +90,5 @@ test('restoreJobs: downloading restarts as queued, terminal kept as-is', () => {
 
 test('fetchPreview rejects invalid URL without spawning yt-dlp', async () => {
   const { engine } = makeEngine();
-  await assert.rejects(() => engine.fetchPreview('https://example.com', 'auto'), /gültige YouTube-URL/);
+  await assert.rejects(() => engine.fetchPreview('keine url', 'auto'), /gültige URL/);
 });

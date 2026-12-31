@@ -1,7 +1,7 @@
 {
   "name": "neon-downloader",
   "version": "1.4.0",
-  "description": "Neon Downloader – moderner Electron YouTube-Downloader mit Metadaten und großen Playlists",
+  "description": "Neon Downloader – moderner Electron Media-Downloader & Konverter (Video/Audio, Metadaten, große Playlists)",
   "main": "main.js",
   "author": "NEON AI",
   "license": "MIT",
