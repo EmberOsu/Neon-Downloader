@@ -40,13 +40,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .brand-ver { color: var(--faint); font-size: 12px; }
 .tabs { display: flex; gap: 4px; -webkit-app-region: no-drag; }
 .tab {
+  display: inline-flex; align-items: center; gap: 6px;
   background: transparent; border: 1px solid transparent; color: var(--muted);
   padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
   transition: color .15s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease;
 }
 .tab:hover { color: var(--text); background: var(--surface); }
 .tab.active { color: var(--text); background: linear-gradient(135deg, rgba(34,211,238,.14), rgba(167,139,250,.14)); border-color: rgba(34,211,238,.4); box-shadow: 0 0 0 1px rgba(34,211,238,.15), 0 4px 14px rgba(34,211,238,.10); }
-.badge { display: inline-flex; align-items: center; vertical-align: middle; line-height: 1; padding: 2px 6px; margin-left: 3px; background: var(--cyan); color: #06202a; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.badge { display: inline-flex; align-items: center; line-height: 1; padding: 2px 6px; background: var(--cyan); color: #06202a; border-radius: 999px; font-size: 11px; font-weight: 700; }
 .update-badge { background: var(--amber); color: #2a1c00; padding: 1px 7px; }
 .tool-status { margin-left: auto; display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12.5px; -webkit-app-region: no-drag; cursor: pointer; }
 .tool-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 8px var(--amber); }
