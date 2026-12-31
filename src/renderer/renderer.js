@@ -131,8 +131,16 @@ $('#setNotifications').addEventListener('change', async e => { await saveSetting
 $('#setAutostart').addEventListener('change', async e => { await saveSettings({ autostart: e.target.checked }); });
 $('#setMinimizeToTray').addEventListener('change', async e => { await saveSettings({ minimizeToTray: e.target.checked }); });
 $('#setStartMinimized').addEventListener('change', async e => { await saveSettings({ startMinimized: e.target.checked }); });
-$('#setAudioFormat').addEventListener('change', e => saveSettings({ audioFormatId: e.target.value }));
-$('#setVideoFormat').addEventListener('change', e => saveSettings({ videoFormatId: e.target.value }));
+$('#setAudioFormat').addEventListener('change', e => {
+  if (state.settings) state.settings.audioFormatId = e.target.value;
+  if (state.mediaKind === 'audio') { state.formatId = e.target.value; syncFormatButtons(true); }
+  saveSettings({ audioFormatId: e.target.value });
+});
+$('#setVideoFormat').addEventListener('change', e => {
+  if (state.settings) state.settings.videoFormatId = e.target.value;
+  if (state.mediaKind === 'video') { state.formatId = e.target.value; syncFormatButtons(true); }
+  saveSettings({ videoFormatId: e.target.value });
+});
 $('#setMaxConcurrent').addEventListener('change', e => saveSettings({ maxConcurrent: parseInt(e.target.value, 10) }));
 $('#setFragments').addEventListener('change', e => saveSettings({ concurrentFragments: parseInt(e.target.value, 10) }));
 $('#setEmbedMetadata').addEventListener('change', e => saveSettings({ embedMetadata: e.target.checked }));
