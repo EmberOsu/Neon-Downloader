@@ -162,6 +162,8 @@ function syncFormatButtons(preserveFormat = false) {
   }
 }
 function renderFormatGrid(list, hintFn) {
+  const selected = list.find(f => f.id === state.formatId);
+  $('#wavNote').hidden = !(state.mediaKind === 'audio' && selected && selected.format === 'wav');
   $('#formatGrid').innerHTML = list.map(f => `
     <button class="format-card ${f.id === state.formatId ? 'selected' : ''}" data-format="${f.id}" role="radio" aria-checked="${f.id === state.formatId}">
       <span class="f-icon">${f.icon}</span>
