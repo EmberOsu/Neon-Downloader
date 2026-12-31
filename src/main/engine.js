@@ -301,9 +301,9 @@ class DownloadEngine {
       if (code === 0) {
         job.status = 'done'; job.percent = 100; job.finishedAt = Date.now();
         job.outputFile = resolveFinalFile(job);
-        // WAV tags live in RIFF INFO chunks, which many tools ignore – insert
-        // an ID3v2 copy as an `id3 ` chunk inside the RIFF (keeps the file
-        // decodable; prepending ID3 before RIFF breaks FFmpeg/VLC). Best-effort.
+        // WAV tags live in RIFF INFO chunks, which Explorer does not show –
+        // prepend an ID3v2 copy (the placement Explorer's WAV handler reads).
+        // Best-effort; INFO chunks stay intact.
         if (job.mediaKind === 'audio' && job.outputFile && /\.wav$/i.test(job.outputFile) && job.settings?.embedMetadata !== false) {
           await embedWavId3v2(job.outputFile);
         }

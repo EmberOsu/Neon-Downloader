@@ -49,7 +49,7 @@ test('buildId3v2Tag: header, synchsafe size, frames, date normalization', () => 
   const tag = buildId3v2Tag({ title: 'With You', artist: 'Sigala', date: '20241125' });
   assert.equal(tag.toString('ascii', 0, 3), 'ID3');
   assert.equal(tag[3], 3); assert.equal(tag[4], 0);
-  const declared = ((tag[5] << 21) | (tag[6] << 14) | (tag[7] << 7) | tag[8]);
+  const declared = ((tag[6] << 21) | (tag[7] << 14) | (tag[8] << 7) | tag[9]);
   assert.equal(declared, tag.length - 10);
   // Search raw UTF-16LE bytes: decoding the whole tag as utf16le misaligns
   // on the ASCII frame headers.
@@ -61,25 +61,19 @@ test('buildId3v2Tag: header, synchsafe size, frames, date normalization', () => 
   assert.equal(buildId3v2Tag({}).length, 0);
 });
 
-test('embedWavId3v2 inserts id3 chunk inside RIFF before data, RIFF size fixed, idempotent', async () => {
+test('embedWavId3v2 prepends ID3v2, original bytes untouched, idempotent', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nd-wav-'));
   const file = path.join(dir, 'With You.wav');
   const original = makeWavBuffer();
   fs.writeFileSync(file, original);
-  const dataOff = original.indexOf(Buffer.from('data', 'ascii'));
   assert.equal(await embedWavId3v2(file), true);
   const after = fs.readFileSync(file);
-  assert.equal(after.toString('ascii', 0, 4), 'RIFF'); // still a plain WAV header
-  const insertedLen = after.length - original.length;
-  assert.ok(insertedLen > 8);
-  assert.equal(after.readUInt32LE(4), original.readUInt32LE(4) + insertedLen);
-  assert.deepEqual(after.subarray(12, dataOff), original.subarray(12, dataOff)); // fmt + INFO untouched (only RIFF size patched)
-  assert.equal(after.toString('ascii', dataOff, dataOff + 4), 'id3 ');
-  const tagSize = after.readUInt32LE(dataOff + 4);
-  assert.equal(after.toString('ascii', dataOff + 8, dataOff + 11), 'ID3');
-  assert.ok(after.subarray(dataOff + 8, dataOff + 8 + tagSize).includes(Buffer.from('\uFEFFWith You', 'utf16le')));
-  assert.deepEqual(after.subarray(dataOff + 8 + tagSize + (tagSize % 2)), original.subarray(dataOff)); // data untouched
-  assert.equal(await embedWavId3v2(file), false); // already embedded
+  assert.equal(after.toString('ascii', 0, 3), 'ID3');
+  const declared = ((after[6] << 21) | (after[7] << 14) | (after[8] << 7) | after[9]);
+  assert.equal(after.length, 10 + declared + original.length); // tag + original file
+  assert.deepEqual(after.subarray(10 + declared), original); // RIFF + INFO + data byte-identical
+  assert.ok(after.includes(Buffer.from('\uFEFFWith You', 'utf16le')));
+  assert.equal(await embedWavId3v2(file), false); // already tagged
   assert.equal(await embedWavId3v2(path.join(dir, 'x.mp3')), false);
   assert.equal(await embedWavId3v2(path.join(dir, 'missing.wav')), false);
 });
