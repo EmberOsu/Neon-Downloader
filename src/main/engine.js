@@ -15,6 +15,7 @@ const {
   parseDestination, isPostProcessing, normalizePlaylistEntry, normalizeVideoInfo,
   isValidUrl, resolveKind,
 } = require('../downloader');
+const { embedWavId3v2 } = require('./wav-tags');
 
 const YTDLP_RELEASE_URL = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe';
 
@@ -300,6 +301,12 @@ class DownloadEngine {
       if (code === 0) {
         job.status = 'done'; job.percent = 100; job.finishedAt = Date.now();
         job.outputFile = resolveFinalFile(job);
+        // WAV tags live in RIFF INFO chunks, which many tools ignore – insert
+        // an ID3v2 copy as an `id3 ` chunk inside the RIFF (keeps the file
+        // decodable; prepending ID3 before RIFF breaks FFmpeg/VLC). Best-effort.
+        if (job.mediaKind === 'audio' && job.outputFile && /\.wav$/i.test(job.outputFile) && job.settings?.embedMetadata !== false) {
+          await embedWavId3v2(job.outputFile);
+        }
         this.send('history:add', { jobId: job.id, title: job.title, thumb: job.thumb, url: job.url, kind: job.kind, mediaKind: job.mediaKind, formatId: job.formatId, outputDir: job.outputDir, outputFile: job.outputFile, finishedAt: job.finishedAt, playlistTitle: job.playlistTitle });
         this.send('job:done', { id: job.id, title: job.title, outputFile: job.outputFile });
       } else {
