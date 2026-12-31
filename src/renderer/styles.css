@@ -34,6 +34,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   user-select: none; z-index: 10;
 }
 .brand { display: flex; align-items: center; gap: 9px; }
+.logo { display: inline-flex; align-items: center; line-height: 0; flex: 0 0 auto; }
 .brand-name { font-weight: 700; font-size: 15px; letter-spacing: .2px; }
 .brand-name em { font-style: normal; background: linear-gradient(90deg, var(--cyan), var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .brand-ver { color: var(--faint); font-size: 12px; }
