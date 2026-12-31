@@ -233,13 +233,7 @@ code { background: var(--bg-2); border: 1px solid var(--border); padding: 7px 10
 .tool-row .muted { flex: 1; font-size: 12.5px; word-break: break-all; }
 
 /* ---------- Status bar / toasts ---------- */
-.statusbar {
-  flex: 0 0 32px; display: flex; align-items: center; gap: 12px; padding: 0 14px;
-  border-top: 1px solid var(--border); background: rgba(255,255,255,.02);
-  color: var(--muted); font-size: 12.5px;
-}
-.statusbar .spacer { flex: 1; }
-.toast-stack { position: fixed; right: 18px; bottom: 46px; display: grid; gap: 8px; z-index: 50; }
+.toast-stack { position: fixed; right: 18px; bottom: 18px; display: grid; gap: 8px; z-index: 50; }
 .toast {
   background: #161c2a; border: 1px solid var(--border); border-left: 3px solid var(--cyan);
   border-radius: 10px; padding: 11px 14px; max-width: 360px; box-shadow: var(--shadow-lg);

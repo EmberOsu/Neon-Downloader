@@ -37,10 +37,8 @@ function toast(msg, type = 'info') {
   $('#toastStack').appendChild(el);
   setTimeout(() => { el.classList.add('leaving'); setTimeout(() => el.remove(), 360); }, 4200);
 }
-function setStatus(text) { $('#statusText').textContent = text; }
-function setBusy(busy, text) {
+function setBusy(busy) {
   $('#btnPreview').disabled = busy;
-  if (text !== undefined) setStatus(text);
 }
 
 /* ---------- Tabs ---------- */
@@ -269,7 +267,6 @@ $('#btnBatchDownload').addEventListener('click', async () => {
   const urls = updateBatchInfo();
   if (!urls.length) { toast('Bitte mindestens eine gültige YouTube-URL eingeben.', 'error'); return; }
   batchBusy = true;
-  setStatus(`Batch wird vorbereitet (${urls.length} URLs) …`);
   try {
     const result = await window.neon.enqueueBatch({ urls, mode: state.mode, mediaKind: state.mediaKind, formatId: state.formatId });
     if (result.added.length) toast(`${result.added.length} Download${result.added.length === 1 ? '' : 's'} zur Warteschlange hinzugefügt.`, 'success');
@@ -281,7 +278,6 @@ $('#btnBatchDownload').addEventListener('click', async () => {
       $('#batchInput').value = '';
       updateBatchInfo();
     }
-    setStatus('Batch übernommen.');
     await refreshJobs();
   } catch (err) {
     toast(`Batch fehlgeschlagen: ${err.message}`, 'error');
@@ -312,13 +308,11 @@ async function loadPreview() {
     const preview = await window.neon.fetchPreview(url, state.mode);
     state.preview = preview;
     showPreview(preview);
-    setStatus('Vorschau geladen.');
     $('#previewHint').textContent = preview.kind === 'playlist'
       ? `Playlist mit ${preview.count} Einträgen geladen.`
       : 'Bereit zum Herunterladen.';
   } catch (err) {
     toast(`Vorschau fehlgeschlagen: ${err.message}`, 'error');
-    setStatus('Fehler beim Laden der Vorschau.');
     $('#previewHint').textContent = 'Fehler – URL prüfen oder Werkzeuge in den Einstellungen installieren.';
   } finally {
     state.previewLoading = false; setBusy(false);
@@ -439,7 +433,6 @@ async function enqueueCurrent() {
     toast(state.preview.kind === 'playlist'
       ? `${payload.playlistItems.length} Titel zur Warteschlange hinzugefügt.`
       : 'Download zur Warteschlange hinzugefügt.', 'success');
-    setStatus('Download gestartet …');
     return id;
   } catch (err) {
     toast(`Download konnte nicht hinzugefügt werden: ${err.message}`, 'error');
@@ -692,7 +685,6 @@ $('#btnInstallUpdate').addEventListener('click', async () => {
   try {
     const info = await window.neon.info();
     $('#appVersion').textContent = `v${info.version}`;
-    $('#statusVersion').textContent = `Neon Downloader ${info.version} · Electron`;
     state.update.currentVersion = info.version;
     renderUpdate();
   } catch {}
