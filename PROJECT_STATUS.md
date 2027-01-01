@@ -148,3 +148,9 @@
 - Ursache: `.url-row input` hatte kein `min-width: 0` – bei schmalen Fenstern schrumpfte das Eingabefeld nicht unter ~206 px, die Buttons ragten aus der Karte und das Feld war breiter als das Batch-Textarea.
 - Fix in `styles.css`: `flex: 1 1 160px; min-width: 0` für das Input, Buttons `flex: 0 0 auto`, `.url-row` mit `flex-wrap: wrap` (Buttons umbrechen statt zu überlaufen).
 - Verifiziert per Playwright-DOM-Messung bei 480/600/800/1000 px: linke und rechte Kante von `#urlInput`/`#batchInput` identisch, Buttons bleiben in der Karte.
+
+## Änderung 2027-01-01: Überschriften „URL“ / „Mehrere URLs“ vereinheitlicht (noch nicht released)
+
+- `.batch-head h3` erbt die generische `h3`-Regel (14 px, `.04em`) statt des URL-Labels (12 px, `.08em`).
+- Fix in `styles.css`: `.batch-head h3 { font-size: 12px; letter-spacing: .08em; margin: 0; }` – per Playwright gemessen: beide Überschriften identisch (12 px / 700 / 0,96 px / uppercase / gleiche Farbe).
+- Lokal gebaut + Installation synchronisiert. Kein Release – Sammelrelease beim nächsten großen Patch.

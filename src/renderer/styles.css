@@ -273,6 +273,7 @@ code { background: var(--bg-2); border: 1px solid var(--border); padding: 7px 10
 
 /* ---------- Batch ---------- */
 .batch-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.batch-head h3 { font-size: 12px; letter-spacing: .08em; margin: 0; }
 #batchInput {
   width: 100%; box-sizing: border-box; margin-top: 12px; resize: vertical; min-height: 92px;
   background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
