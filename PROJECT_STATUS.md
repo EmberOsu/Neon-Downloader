@@ -120,3 +120,9 @@
 - Download-Ansicht im Verlauf-Stil aufgehübscht (erhöhte Karten, vertiefte Felder, Pill-Segmented-Control, Thumbnail-Schatten, Warteschlange).
 - Fix: Keine Update-Meldung mehr beim Öffnen der Einstellungen – Prüfung nur noch per „Nach Updates suchen“.
 - Version auf 1.4.0 angehoben. Tests: 31/31, `npm run check` OK.
+
+## Untersuchung 2027-01-01: WAV-Metadaten im Windows Explorer
+
+- **Problem:** WAV-Downloads zeigten in Explorer-Eigenschaften nur Länge/Bitrate – keine Tags, obwohl INFO-Chunks und vorangestellte ID3v2-Tags eingebettet waren.
+- **Ursache (verifiziert):** Windows nutzt für `.wav` den „MF WAV Property Handler" (`mfsrcsnk.dll`), der keine Tags liest. Getestet und jeweils leer: RIFF INFO, INAM-Subchunk, ID3v2.3 (UTF-16 + Latin-1), ID3v2.4 (UTF-8), LIST vor `fmt `. FFmpeg dekodiert alle Varianten fehlerfrei; die App schreibt ID3v2.3 voran (`src/main/wav-tags.js`, best-effort) – für Player wie VLC/foobar2000, nicht für den Explorer.
+- **Alternative (verifiziert, End-to-End mit gebündeltem yt-dlp + App-Argumenten):** FLAC zeigt nativ Titel/Interpret/Album/Jahr/Genre im Explorer (MF FLAC Media Property Handler, Vorbis-Comments). yt-dlp `--embed-metadata --add-metadata` schreibt sie bereits. Empfehlung für verlustfreie Downloads: **FLAC statt WAV** (UI-Hinweis `#wavNote` nennt FLAC bereits). TagLib-Property-Handler (2009, unsigniert, Adminrechte, überschreibt ggf. MP3-Handler) wurde geprüft und **nicht** installiert.
