@@ -540,7 +540,7 @@ async function refreshStats() {
     $('#statTotal').textContent = s.total;
     $('#statStorage').textContent = fmtBytes(s.storageBytes);
     $('#statSplit').textContent = `${s.audio} / ${s.video}`;
-    $('#statFavorites').textContent = s.favorites.length ? s.favorites.map(f => `${f.formatId} (${f.count})`).join(' · ') : '–';
+    $('#statFavorites').innerHTML = s.favorites.length ? s.favorites.map(f => `<span class="fav-chip">${escapeHtml(f.formatId)} (${f.count})</span>`).join('') : '<span class="fav-chip">–</span>';
     $('#statNote').textContent = s.capped ? 'Basierend auf der Historie (max. 300 Einträge).' : 'Basierend auf der Historie.';
   } catch {}
 }
@@ -557,7 +557,7 @@ async function refreshHistory() {
         <div class="q-main">
           <div class="q-title">${escapeHtml(h.title)}</div>
           <div class="q-meta">${h.kind === 'playlist' ? `Playlist: ${escapeHtml(h.playlistTitle || '')}` : 'Video'} · ${h.mediaKind === 'audio' ? 'Audio' : 'Video'} · ${escapeHtml(h.formatId || '')} · ${new Date(h.finishedAt || Date.now()).toLocaleString('de-DE')}</div>
-          ${h.outputFile ? `<div class="q-file">📄 ${escapeHtml(h.outputFile)}</div>` : ''}
+          ${h.outputFile ? `<div class="q-file" title="${escapeHtml(h.outputFile)}">📄 ${escapeHtml(h.outputFile)}</div>` : ''}
         </div>
         <div class="q-actions">
           ${h.outputFile ? `<button class="icon-btn primary" data-act="open">▶ Öffnen</button><button class="icon-btn" data-act="show">📂 Ordner</button>` : ''}

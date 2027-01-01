@@ -207,7 +207,7 @@ input::placeholder { color: var(--faint); }
 @keyframes slide { from { margin-left: 0; } to { margin-left: 65%; } }
 .q-progress-row { display: flex; justify-content: space-between; margin-top: 6px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .q-error { color: var(--red); font-size: 12.5px; margin-top: 8px; word-break: break-word; }
-.q-file { display: inline-block; max-width: 100%; margin-top: 8px; padding: 4px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg-2); color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-file { display: block; width: 100%; max-width: 100%; margin-top: 8px; padding: 4px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg-2); color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
 
 /* ---------- Updates ---------- */
 .update-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
@@ -260,6 +260,8 @@ code { background: var(--bg-2); border: 1px solid var(--border); padding: 7px 10
 .stat-tile { display: flex; flex-direction: column; gap: 5px; padding: 16px 18px; border: 1px solid rgba(255,255,255,.07); border-radius: 14px; background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02)); box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 6px 16px rgba(0,0,0,.18); transition: border-color .15s ease, transform .12s ease, box-shadow .15s ease; }
 .stat-tile:hover { border-color: rgba(34,211,238,.35); transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 10px 22px rgba(0,0,0,.24); }
 .stat-value { font-size: 22px; font-weight: 800; letter-spacing: -.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+.fav-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fav-chip { white-space: nowrap; font-size: 15px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,.08); background: var(--surface-2); color: var(--text); font-variant-numeric: tabular-nums; }
 .stat-label { font-size: 12.5px; color: var(--muted); letter-spacing: .02em; }
 .debug-log { max-height: 260px; overflow: auto; background: #0a0d13; border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-family: Consolas, monospace; font-size: 12px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; margin: 0; }
 
