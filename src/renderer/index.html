@@ -108,6 +108,14 @@
           <label class="toggle"><input type="checkbox" id="optEmbedThumbnail" checked><span class="switch"></span>Thumbnail einbetten</label>
           <label class="toggle" id="rowPlaylistSubfolder"><input type="checkbox" id="optPlaylistSubfolder" checked><span class="switch"></span>Playlist in eigenen Unterordner <small>(Album = Playlist, Titel-Nr. = Position)</small></label>
           <label class="toggle"><input type="checkbox" id="optSponsorBlock"><span class="switch"></span>Sponsor-Segmente entfernen</label>
+          <label class="toggle"><input type="checkbox" id="optSubtitles"><span class="switch"></span>Untertitel herunterladen (nur Video)</label>
+          <div class="subtitle-row" id="subtitleRow">
+            <label for="optSubtitleLangs">Sprachen</label>
+            <input type="text" id="optSubtitleLangs" placeholder="de,en" spellcheck="false" autocomplete="off">
+            <label for="optSubtitleFormat">Format</label>
+            <select id="optSubtitleFormat"><option value="vtt">VTT</option><option value="srt">SRT</option></select>
+            <label class="toggle"><input type="checkbox" id="optEmbedSubtitles"><span class="switch"></span>Einbetten (nur MP4)</label>
+          </div>
         </div>
 
         <div class="actions">
@@ -151,6 +159,24 @@
       <div class="view-head">
         <h2>Verlauf</h2>
         <button class="btn ghost" id="btnClearHistory">Verlauf leeren</button>
+      </div>
+      <div class="card history-controls">
+        <input type="search" id="historySearch" placeholder="Verlauf durchsuchen (Titel, Format, URL) …" autocomplete="off">
+        <select id="historyFilter" aria-label="Verlauf filtern">
+          <option value="all">Alle</option>
+          <option value="done">Erfolgreich</option>
+          <option value="error">Fehler</option>
+          <option value="favorites">Favoriten ★</option>
+          <option value="audio">Nur Audio</option>
+          <option value="video">Nur Video</option>
+        </select>
+        <select id="historySort" aria-label="Verlauf sortieren">
+          <option value="newest">Neueste zuerst</option>
+          <option value="oldest">Älteste zuerst</option>
+          <option value="title">Titel A–Z</option>
+          <option value="format">Format</option>
+        </select>
+        <span class="muted small" id="historyResultCount"></span>
       </div>
       <div class="card stats-card">
         <div class="stats-grid">
@@ -266,6 +292,28 @@
         </div>
       </div>
 
+      <div class="card settings-group">
+        <h3>Darstellung</h3>
+        <div class="setting-row">
+          <label for="setTheme">Erscheinungsbild</label>
+          <select id="setTheme"><option value="dark">Dunkel</option><option value="light">Hell</option></select>
+        </div>
+      </div>
+
+      <div class="card settings-group">
+        <h3>Untertitel</h3>
+        <label class="toggle"><input type="checkbox" id="setSubtitles"><span class="switch"></span>Untertitel herunterladen (nur Video, als eigene Datei)</label>
+        <div class="setting-row">
+          <label for="setSubtitleLangs">Sprachen (kommagetrennt)</label>
+          <input type="text" id="setSubtitleLangs" class="grow-input" placeholder="de,en" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="setting-row">
+          <label for="setSubtitleFormat">Format</label>
+          <select id="setSubtitleFormat"><option value="vtt">VTT</option><option value="srt">SRT</option></select>
+        </div>
+        <label class="toggle"><input type="checkbox" id="setEmbedSubtitles"><span class="switch"></span>Untertitel in MP4-Videos einbetten</label>
+      </div>
+
       <div class="card settings-group url-takeover-card">
         <h3>URL-Übernahme</h3>
         <label class="toggle"><input type="checkbox" id="setClipboardWatch"><span class="switch"></span>Zwischenablage überwachen – neue YouTube-URL automatisch übernehmen</label>
@@ -308,7 +356,9 @@
   </main>
 
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+  <div class="drop-overlay" id="dropOverlay" hidden>URLs oder Textdateien hier ablegen</div>
 
+  <script src="../history.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

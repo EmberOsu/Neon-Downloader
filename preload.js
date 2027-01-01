@@ -1,5 +1,5 @@
 'use strict';
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('neon', {
   info: () => ipcRenderer.invoke('app:info'),
@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('neon', {
   pickFile: (filters) => ipcRenderer.invoke('dialog:pick-file', filters),
   readClipboard: () => ipcRenderer.invoke('clipboard:read'),
   readTextFile: (p) => ipcRenderer.invoke('file:read-text', p),
+  getPathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch { return null; } },
   openPath: (p) => ipcRenderer.invoke('shell:open-path', p),
   showItem: (p) => ipcRenderer.invoke('shell:show-item', p),
   openExternal: (url) => ipcRenderer.invoke('shell:open-external', url),
@@ -34,6 +35,8 @@ contextBridge.exposeInMainWorld('neon', {
   getHistory: () => ipcRenderer.invoke('history:get'),
   removeHistory: (id) => ipcRenderer.invoke('history:remove', id),
   clearHistory: () => ipcRenderer.invoke('history:clear'),
+  setHistoryFavorite: (id, favorite) => ipcRenderer.invoke('history:favorite', id, favorite),
+  parseUrlList: (text) => ipcRenderer.invoke('util:parse-url-list', text),
 
   getStats: () => ipcRenderer.invoke('stats:get'),
   debugRead: () => ipcRenderer.invoke('debug:read'),

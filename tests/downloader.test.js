@@ -124,3 +124,41 @@ test('normalize playlist entry + video info', () => {
   assert.equal(d.formatUploadDate('20240115'), '15.01.2024');
   assert.equal(d.formatCount(2500000), '2,5 Mio.');
 });
+
+test('sanitizeSubtitleLangs: normalize, dedup, drop invalid, allow all', () => {
+  assert.deepEqual(d.sanitizeSubtitleLangs('de, EN, en-US, de'), ['de', 'en', 'en-us']);
+  assert.deepEqual(d.sanitizeSubtitleLangs(['DE', 'pt-BR', 'xx!!', '', 'all']), ['de', 'pt-br', 'all']);
+  assert.deepEqual(d.sanitizeSubtitleLangs('de;en us'), ['de', 'en', 'us']);
+  assert.deepEqual(d.sanitizeSubtitleLangs(''), []);
+  assert.deepEqual(d.sanitizeSubtitleLangs(null), []);
+  assert.deepEqual(d.sanitizeSubtitleLangs(['a', 'deutsch-long']), []);
+});
+
+test('normalizeSubtitleFormat: only vtt/srt, webvtt alias, default vtt', () => {
+  assert.equal(d.normalizeSubtitleFormat('SRT'), 'srt');
+  assert.equal(d.normalizeSubtitleFormat('vtt'), 'vtt');
+  assert.equal(d.normalizeSubtitleFormat('webvtt'), 'vtt');
+  assert.equal(d.normalizeSubtitleFormat('ass'), 'vtt');
+  assert.equal(d.normalizeSubtitleFormat(''), 'vtt');
+});
+
+test('subtitles: video writes sidecars, embed only mp4, audio ignored', () => {
+  const mp4 = d.buildDownloadArgs({ url: 'https://youtu.be/abc', kind: 'video', mediaKind: 'video', formatId: 'mp4-1080', outputDir: 'C:\\dl',
+    settings: { subtitles: true, subtitleLangs: 'de,en', subtitleFormat: 'srt', embedSubtitles: true } });
+  assert.ok(mp4.includes('--write-subs'));
+  assert.equal(mp4[mp4.indexOf('--sub-langs') + 1], 'de,en');
+  assert.equal(mp4[mp4.indexOf('--sub-format') + 1], 'srt');
+  assert.ok(mp4.includes('--embed-subs'));
+  const webm = d.buildDownloadArgs({ url: 'https://youtu.be/abc', kind: 'video', mediaKind: 'video', formatId: 'webm-1080', outputDir: 'C:\\dl',
+    settings: { subtitles: true, subtitleLangs: 'de', subtitleFormat: 'vtt', embedSubtitles: true } });
+  assert.ok(webm.includes('--write-subs'));
+  assert.ok(!webm.includes('--embed-subs'));
+  const audio = d.buildDownloadArgs({ url: 'https://youtu.be/abc', kind: 'video', mediaKind: 'audio', formatId: 'mp3-320', outputDir: 'C:\\dl',
+    settings: { subtitles: true, subtitleLangs: 'de', embedSubtitles: true } });
+  assert.ok(!audio.includes('--write-subs'));
+  const off = d.buildDownloadArgs({ url: 'https://youtu.be/abc', kind: 'video', mediaKind: 'video', formatId: 'mp4-1080', outputDir: 'C:\\dl' });
+  assert.ok(!off.includes('--write-subs'));
+  const badLangs = d.buildDownloadArgs({ url: 'https://youtu.be/abc', kind: 'video', mediaKind: 'video', formatId: 'mp4-1080', outputDir: 'C:\\dl',
+    settings: { subtitles: true, subtitleLangs: '!!!' } });
+  assert.ok(!badLangs.includes('--write-subs'));
+});

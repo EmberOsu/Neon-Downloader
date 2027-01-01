@@ -307,7 +307,7 @@ class DownloadEngine {
         if (job.mediaKind === 'audio' && job.outputFile && /\.wav$/i.test(job.outputFile) && job.settings?.embedMetadata !== false) {
           await embedWavId3v2(job.outputFile);
         }
-        this.send('history:add', { jobId: job.id, title: job.title, thumb: job.thumb, url: job.url, kind: job.kind, mediaKind: job.mediaKind, formatId: job.formatId, outputDir: job.outputDir, outputFile: job.outputFile, finishedAt: job.finishedAt, playlistTitle: job.playlistTitle });
+        this.send('history:add', { jobId: job.id, title: job.title, thumb: job.thumb, url: job.url, kind: job.kind, mediaKind: job.mediaKind, formatId: job.formatId, outputDir: job.outputDir, outputFile: job.outputFile, finishedAt: job.finishedAt, playlistTitle: job.playlistTitle, status: 'done' });
         this.send('job:done', { id: job.id, title: job.title, outputFile: job.outputFile });
       } else {
         job.status = 'error';
@@ -315,7 +315,8 @@ class DownloadEngine {
         job.error = /403/.test(raw)
           ? 'YouTube hat den Download blockiert (403). Bitte erneut versuchen oder eine Cookies-Datei hinterlegen (Einstellungen → Erweitert).'
           : raw;
-        this.send('job:error', { id: job.id, title: job.title, error: job.error });
+        job.finishedAt = Date.now();
+        this.send('job:error', { id: job.id, jobId: job.id, title: job.title, thumb: job.thumb, url: job.url, kind: job.kind, mediaKind: job.mediaKind, formatId: job.formatId, outputDir: job.outputDir, playlistTitle: job.playlistTitle, error: job.error, finishedAt: job.finishedAt });
       }
     } finally {
       this.active.delete(job.id);

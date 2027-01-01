@@ -157,16 +157,42 @@ function supportsThumbnailEmbed(mediaKind, formatId) {
   return getVideoFormat(formatId).container === 'mp4';
 }
 
+// ---------- Subtitles ----------
+// Normalize a user-supplied language list ('de, en' / ['DE','en-US'] /
+// 'de;en us') into a deduped array of valid yt-dlp --sub-langs codes.
+// 'all' is allowed (all available languages). Invalid tokens are dropped.
+const SUB_LANG_RE = /^(?:all|[a-z]{2,3}(?:-[a-z0-9]{1,8})*)$/i;
+function sanitizeSubtitleLangs(input) {
+  const raw = Array.isArray(input) ? input : String(input || '').split(/[,;\s]+/);
+  const seen = new Set(); const out = [];
+  for (const token of raw) {
+    const lang = String(token || '').trim().toLowerCase();
+    if (!lang || seen.has(lang) || !SUB_LANG_RE.test(lang)) continue;
+    seen.add(lang); out.push(lang);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+// Only VTT and SRT are offered. 'webvtt' is an alias for VTT;
+// anything else falls back to VTT.
+function normalizeSubtitleFormat(format) {
+  const f = String(format || '').trim().toLowerCase();
+  if (f === 'srt') return 'srt';
+  return 'vtt';
+}
+
 /**
  * Build the full download argument list.
  * options: { mediaKind, formatId, outputDir, settings, playlistItems, playlistTitle }
  * settings: { embedMetadata, embedThumbnail, sponsorBlock,
- *             playlistSubfolder, concurrentFragments, cookiesFile, ffmpegPath }
+ *             playlistSubfolder, concurrentFragments, cookiesFile, ffmpegPath,
+ *             subtitles, subtitleLangs, subtitleFormat, embedSubtitles }
  */
 function buildDownloadArgs({ url, kind, mediaKind, formatId, outputDir, settings = {}, playlistItems = null, playlistTitle = null, playerClientFallback = false, jsRuntimePath = null }) {
   const s = {
     embedMetadata: true, embedThumbnail: true,
     sponsorBlock: false, playlistSubfolder: true,
+    subtitles: false, subtitleLangs: 'de,en', subtitleFormat: 'vtt', embedSubtitles: false,
     concurrentFragments: 4, cookiesFile: '', ffmpegPath: '',
     outputTemplate: DEFAULT_OUTPUT_TEMPLATE, playlistOutputTemplate: DEFAULT_PLAYLIST_OUTPUT_TEMPLATE,
     ...settings,
@@ -186,6 +212,15 @@ function buildDownloadArgs({ url, kind, mediaKind, formatId, outputDir, settings
   // itself should be written, no .info.json sidecar.
   if (s.embedMetadata) args.push('--embed-metadata', '--add-metadata');
   if (s.embedThumbnail && supportsThumbnailEmbed(mediaKind, formatId)) args.push('--embed-thumbnail', '--convert-thumbnails', 'jpg');
+  // Subtitles are a video-only concern: separate .vtt/.srt sidecar files
+  // alongside the video. Embedding (--embed-subs) only works into MP4.
+  if (s.subtitles && mediaKind === 'video') {
+    const langs = sanitizeSubtitleLangs(s.subtitleLangs);
+    if (langs.length) {
+      args.push('--write-subs', '--sub-langs', langs.join(','), '--sub-format', normalizeSubtitleFormat(s.subtitleFormat));
+      if (s.embedSubtitles && getVideoFormat(formatId).container === 'mp4') args.push('--embed-subs');
+    }
+  }
   if (s.sponsorBlock) args.push('--sponsorblock-remove', 'all');
   if (s.ffmpegPath) args.push('--ffmpeg-location', s.ffmpegPath);
   if (s.cookiesFile) args.push('--cookies', s.cookiesFile);
@@ -346,6 +381,7 @@ module.exports = {
   DEFAULT_OUTPUT_TEMPLATE, DEFAULT_PLAYLIST_OUTPUT_TEMPLATE, sanitizeOutputTemplate,
   parseDeepLinkUrl,
   buildPreviewArgs, formatSelector, buildDownloadArgs, supportsThumbnailEmbed,
+  sanitizeSubtitleLangs, normalizeSubtitleFormat,
   parseProgressLine, parsePlaylistLine, parseDestination, isPostProcessing,
   normalizePlaylistEntry, normalizeVideoInfo,
   formatDuration, formatUploadDate, formatCount,

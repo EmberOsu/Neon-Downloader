@@ -159,3 +159,12 @@
 
 - Richtige Ausrichtung: `.field-label` (URL) von 12 px/`.08em` auf 14 px/`.04em` angehoben – exakt wie die `h3`-Überschrift „Mehrere URLs auf einmal“. Die vorherige Angleichung der Batch-Überschrift an 12 px wurde zurückgenommen (`.batch-head h3` nur noch `margin: 0`).
 - Per Playwright gemessen: beide Überschriften identisch (14 px / 700 / 0,56 px / uppercase / gleiche Farbe). Lokal gebaut + Installation synchronisiert, noch kein Release.
+
+## Änderung 2027-01-01: 6 Features (noch nicht veröffentlicht, Version bleibt 1.4.7)
+
+- **Untertitel (VTT/SRT):** `sanitizeSubtitleLangs` / `normalizeSubtitleFormat` in `src/downloader.js`; `--write-subs`/`--sub-langs`/`--sub-format` nur für Video, `--embed-subs` nur MP4. UI in Vorschau + Einstellungen (`subtitles`, `subtitleLangs`, `subtitleFormat`, `embedSubtitles`).
+- **Verlauf:** Suche, Filter (alle/erfolgreich/Fehler/Favoriten/Audio/Video) und Sortierung (neu/alt/Titel/Format) über neue UMD `src/history.js` (`filterHistory`); Favoriten-Stern (`history:favorite`, Flag wird bei Neu-Download erhalten); Fehler-Einträge (`status:'error'`) werden bei `job:error` persistiert und können erneut gestartet werden; Stats zählen nur erfolgreiche Einträge; Abgebrochene Jobs haben ebenfalls „Erneut“-Button.
+- **Drag-&-Drop:** URLs (Text/URI-List) und Textdateien (.txt/.csv/.log/.md, ≤ 1 MB) auf die App ziehen → eine URL lädt Vorschau, mehrere gehen in die Batch-Liste. `util:parse-url-list` im Main.
+- **Tray-Statusmenü:** zeigt aktive/wartende/abgeschlossene/fehlerhafte Jobs + letztes Ergebnis; nur bei Minimieren-ins-Tray/Start-minimiert.
+- **Light Mode:** `theme: 'light'` als Option (Standard bleibt Dark), persistiert; CSS-Overrides in `styles.css`, Fenster-`backgroundColor` je Theme.
+- **Verifiziert:** `npm run check` OK, Tests 43/43; Playwright-Smoke mit Stub (Light-Theme, Verlauf-Filter, Untertitel-Felder, Favoriten/Retry – ein `$$`-Typo im Verlauf-Binding gefunden und behoben). Pack + rcedit (gecachte `rcedit-x64.exe`) + Sync nach `E:\Neon-AI\Neon-Downloader\Neon` + Neustart geprüft. Kein Release erstellt.

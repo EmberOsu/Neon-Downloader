@@ -92,6 +92,10 @@ function defaultSettings() {
     embedMetadata: true,
     embedThumbnail: true,
     sponsorBlock: false,
+    subtitles: false,
+    subtitleLangs: 'de,en',
+    subtitleFormat: 'vtt',
+    embedSubtitles: false,
     playlistSubfolder: true,
     cookiesFile: '',
     checkToolsOnStart: true,
@@ -110,7 +114,8 @@ const normName = (s) => String(s || '').replace(/？/g, '?').replace(/／/g, '/'
 // Repair entries saved before outputFile detection was reliable: locate the
 // file by exact title in the entry's output directory (incl. playlist subfolder).
 function repairHistoryEntry(h) {
-  if (!h || !h.title || !h.outputDir || (h.outputFile && fs.existsSync(h.outputFile))) return h;
+  if (!h || h.status === 'error') return h; // failed downloads have no file to repair
+  if (!h.title || !h.outputDir || (h.outputFile && fs.existsSync(h.outputFile))) return h;
   const roots = [h.outputDir];
   if (h.playlistTitle) roots.push(path.join(h.outputDir, h.playlistTitle));
   for (const root of roots) {
@@ -133,23 +138,36 @@ function historyGet() {
 function persistHistory(entry) {
   let list = [];
   try { list = JSON.parse(fs.readFileSync(storePath('history.json'), 'utf8')); } catch {}
-  const key = entry.outputFile || entry.url;
-  const filtered = list.filter(h => (h.outputFile || h.url) !== key);
-  filtered.unshift({ ...entry, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` });
+  const isError = entry.status === 'error';
+  // A failed retry must not hide an earlier successful download of the
+  // same URL (its file still exists). Only dedupe errors against errors.
+  if (isError && list.some(h => h.url === entry.url && h.status !== 'error')) return;
+  const key = isError ? `error:${entry.url}` : (entry.outputFile || entry.url);
+  const sameKey = (h) => (h.status === 'error' ? `error:${h.url}` : (h.outputFile || h.url)) === key;
+  const previous = list.find(sameKey);
+  const filtered = list.filter(h => !sameKey(h));
+  // Keep the favorite flag when an entry is replaced (e.g. re-download).
+  filtered.unshift({ ...entry, favorite: entry.favorite ?? !!previous?.favorite, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` });
   saveJson('history.json', filtered.slice(0, 300));
 }
 
 function send(channel, payload) {
   if (channel === 'history:add') { persistHistory(payload); return; }
-  if (channel === 'download:changed') { try { saveJson('queue.json', payload); } catch {} }
+  if (channel === 'download:changed') { try { saveJson('queue.json', payload); } catch {} refreshTrayMenu(); }
   if (channel === 'job:done') {
+    lastTrayResult = `Zuletzt: Fertig – ${payload.title || 'Unbekannt'}`;
     log(`Download fertig: ${payload.title}${payload.outputFile ? ' → ' + payload.outputFile : ''}`);
     notify('Download fertig', payload.title || 'Unbekannt');
+    refreshTrayMenu();
     return; // internal only
   }
   if (channel === 'job:error') {
+    lastTrayResult = `Zuletzt: Fehler – ${payload.title || 'Unbekannt'}`;
     log(`Download fehlgeschlagen: ${payload.title} – ${payload.error}`);
     notify('Download fehlgeschlagen', `${payload.title || ''} – ${String(payload.error || '').slice(0, 140)}`);
+    // Keep failed downloads visible in history so they can be retried.
+    persistHistory({ ...payload, status: 'error', finishedAt: payload.finishedAt || Date.now(), outputFile: null });
+    refreshTrayMenu();
     return; // internal only
   }
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
@@ -164,29 +182,50 @@ function notify(title, body) {
 
 let tray = null;
 let isQuitting = false;
+let lastTrayResult = 'Keine Downloads in dieser Sitzung.';
 function showWindow() { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } }
+// Status menu: current queue counts (disabled info entries) + last result.
+// Only built while a tray exists (minimize-to-tray / start-minimized).
+function refreshTrayMenu() {
+  if (!tray || tray.isDestroyed()) return;
+  try {
+    const jobs = engine ? engine.snapshot() : [];
+    const active = jobs.filter(j => j.status === 'downloading').length;
+    const queued = jobs.filter(j => j.status === 'queued').length;
+    const done = jobs.filter(j => j.status === 'done').length;
+    const errors = jobs.filter(j => j.status === 'error').length;
+    tray.setToolTip(active || queued ? `Neon Downloader – ${active} aktiv, ${queued} in Warteschlange` : 'Neon Downloader');
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'Anzeigen', click: showWindow },
+      { type: 'separator' },
+      { label: active ? `${active} Download${active === 1 ? '' : 's'} aktiv` : 'Keine aktiven Downloads', enabled: false },
+      { label: queued ? `${queued} in der Warteschlange` : 'Warteschlange leer', enabled: false },
+      { label: done ? `${done} abgeschlossen` : 'Keine abgeschlossenen Downloads', enabled: false },
+      ...(errors ? [{ label: `${errors} mit Fehler`, enabled: false }] : []),
+      { label: lastTrayResult, enabled: false },
+      { type: 'separator' },
+      { label: 'Beenden', click: () => { isQuitting = true; app.quit(); } },
+    ]));
+  } catch {}
+}
 function syncTray() {
   const s = loadJson('settings.json', defaultSettings());
   const want = !!(s.minimizeToTray || s.startMinimized);
   if (want && !tray) {
     try {
       tray = new Tray(assetPath('icon.png'));
-      tray.setToolTip('Neon Downloader');
-      tray.setContextMenu(Menu.buildFromTemplate([
-        { label: 'Anzeigen', click: showWindow },
-        { type: 'separator' },
-        { label: 'Beenden', click: () => { isQuitting = true; app.quit(); } },
-      ]));
       tray.on('click', showWindow);
+      refreshTrayMenu();
     } catch { tray = null; }
   } else if (!want && tray) { tray.destroy(); tray = null; }
 }
 
 function createWindow() {
-  const startMinimized = loadJson('settings.json', defaultSettings()).startMinimized === true;
+  const startSettings = loadJson('settings.json', defaultSettings());
+  const startMinimized = startSettings.startMinimized === true;
   win = new BrowserWindow({
     width: 1280, height: 840, minWidth: 960, minHeight: 640,
-    frame: false, backgroundColor: '#0b0e14', title: 'Neon Downloader', show: !startMinimized,
+    frame: false, backgroundColor: startSettings.theme === 'light' ? '#eef2f7' : '#0b0e14', title: 'Neon Downloader', show: !startMinimized,
     icon: assetPath('icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -445,17 +484,27 @@ function installPortableUpdate(filePath) {
     } catch { return []; }
   });
   ipcMain.handle('history:clear', () => { saveJson('history.json', []); return []; });
+  ipcMain.handle('history:favorite', (_e, id, favorite) => {
+    try {
+      const list = JSON.parse(fs.readFileSync(storePath('history.json'), 'utf8'));
+      const entry = list.find(h => h.id === id);
+      if (entry) entry.favorite = typeof favorite === 'boolean' ? favorite : !entry.favorite;
+      saveJson('history.json', list); return list;
+    } catch { return []; }
+  });
+  ipcMain.handle('util:parse-url-list', (_e, text) => parseUrlList(typeof text === 'string' ? text : ''));
 
   ipcMain.handle('stats:get', () => {
     let list = []; try { list = JSON.parse(fs.readFileSync(storePath('history.json'), 'utf8')); } catch {}
     let storageBytes = 0; const formatCounts = {}; let audio = 0, video = 0;
-    for (const h of list) {
+    const doneList = list.filter(h => h.status !== 'error'); // failed entries are not downloads
+    for (const h of doneList) {
       if (h.mediaKind === 'video') video++; else audio++;
       if (h.formatId) formatCounts[h.formatId] = (formatCounts[h.formatId] || 0) + 1;
       if (h.outputFile) { try { storageBytes += fs.statSync(h.outputFile).size; } catch {} }
     }
     const favorites = Object.entries(formatCounts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([formatId, count]) => ({ formatId, count }));
-    return { total: list.length, audio, video, storageBytes, favorites, capped: list.length >= 300 };
+    return { total: doneList.length, audio, video, storageBytes, favorites, capped: list.length >= 300 };
   });
 
   ipcMain.handle('debug:read', () => {
