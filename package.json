@@ -1,6 +1,6 @@
 {
   "name": "neon-downloader",
-  "version": "1.4.0",
+  "version": "1.4.5",
   "description": "Neon Downloader – moderner Electron Media-Downloader & Konverter (Video/Audio, Metadaten, große Playlists)",
   "main": "main.js",
   "author": "NEON AI",

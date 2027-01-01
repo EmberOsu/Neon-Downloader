@@ -1,7 +1,7 @@
 # PROJECT_STATUS – Neon Downloader
 
-- **Version:** 1.0.0
-- **Stand:** 2026-12-26 – fertig, Installer gebaut und App läuft
+- **Version:** 1.4.5
+- **Stand:** 2027-01-01 – Release 1.4.5 (Setup + Portable), Icon-Fix und Verlauf-Layout-Fixes enthalten
 - **Stack:** Electron 45, yt-dlp (Binary, Auto-Download), ffmpeg-static, Vanilla JS/CSS
 
 ## Umgesetzt
@@ -126,3 +126,11 @@
 - **Problem:** WAV-Downloads zeigten in Explorer-Eigenschaften nur Länge/Bitrate – keine Tags, obwohl INFO-Chunks und vorangestellte ID3v2-Tags eingebettet waren.
 - **Ursache (verifiziert):** Windows nutzt für `.wav` den „MF WAV Property Handler" (`mfsrcsnk.dll`), der keine Tags liest. Getestet und jeweils leer: RIFF INFO, INAM-Subchunk, ID3v2.3 (UTF-16 + Latin-1), ID3v2.4 (UTF-8), LIST vor `fmt `. FFmpeg dekodiert alle Varianten fehlerfrei; die App schreibt ID3v2.3 voran (`src/main/wav-tags.js`, best-effort) – für Player wie VLC/foobar2000, nicht für den Explorer.
 - **Alternative (verifiziert, End-to-End mit gebündeltem yt-dlp + App-Argumenten):** FLAC zeigt nativ Titel/Interpret/Album/Jahr/Genre im Explorer (MF FLAC Media Property Handler, Vorbis-Comments). yt-dlp `--embed-metadata --add-metadata` schreibt sie bereits. Empfehlung für verlustfreie Downloads: **FLAC statt WAV** (UI-Hinweis `#wavNote` nennt FLAC bereits). TagLib-Property-Handler (2009, unsigniert, Adminrechte, überschreibt ggf. MP3-Handler) wurde geprüft und **nicht** installiert.
+
+## Release 1.4.5 (2027-01-01)
+
+- Release v1.4.5 veröffentlicht mit zwei Assets: `Neon Downloader Setup 1.4.5.exe` und `Neon.Downloader.Portable.1.4.5.exe` (unsigned NSIS).
+- Enthält alle Änderungen seit v1.1.5: Batch-URLs, Dateiname-Templates, Deep Link + Clipboard-Überwachung (1.2.0), UI-Politur der Download-Ansicht (1.4.0), WAV-ID3v2-Header-Fix.
+- Fix: Eigenes Icon im gepackten Build – `assets/` per `asarUnpack` aus dem ASAR entpackt, `assetPath()` für Fenster/Tray, Icon per `rcedit` in die EXE eingebettet (auch Installer/Portable).
+- Fix: Verlauf-Layout bei langen Namen – Pfad-Chip als Block mit Ellipsis (statt inline-block), Lieblingsformate als unbrechbare Chips; Grid-Spalte `minmax(0, 1fr)` + `min-width: 0` auf Karten, damit schmale Fenster nicht mehr überlaufen (auch Warteschlange).
+- Version auf 1.4.5 angehoben. Tests: 35/35, `npm run check` OK.
