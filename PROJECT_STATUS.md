@@ -1,6 +1,6 @@
 # PROJECT_STATUS – Neon Downloader
 
-- **Version:** 1.4.6
+- **Version:** 1.4.7
 - **Stand:** 2027-01-01 – Release 1.4.5 (Setup + Portable), Icon-Fix und Verlauf-Layout-Fixes enthalten
 - **Stack:** Electron 45, yt-dlp (Binary, Auto-Download), ffmpeg-static, Vanilla JS/CSS
 
@@ -142,3 +142,9 @@
 - Portable-Installation: detached PowerShell-Helper wartet auf das Beenden des laufenden Prozesses, ersetzt `process.execPath` durch das heruntergeladene Portable-Build (mit Retries) und startet neu; bei scheiterndem Kopieren startet die alte Version wieder. Download/Helper räumen sich danach selbst auf.
 - Update-UI zeigt bei Portable „Portable-Update …“ statt Installer-Texte.
 - Tests: neuer Fall `preferPortable` (36/36 grün). Helper-Logik per Sandbox-Test verifiziert (Ersetzung + Cleanup).
+
+## Änderung 2027-01-01: URL-Feld und Batch-Feld gleich breit
+
+- Ursache: `.url-row input` hatte kein `min-width: 0` – bei schmalen Fenstern schrumpfte das Eingabefeld nicht unter ~206 px, die Buttons ragten aus der Karte und das Feld war breiter als das Batch-Textarea.
+- Fix in `styles.css`: `flex: 1 1 160px; min-width: 0` für das Input, Buttons `flex: 0 0 auto`, `.url-row` mit `flex-wrap: wrap` (Buttons umbrechen statt zu überlaufen).
+- Verifiziert per Playwright-DOM-Messung bei 480/600/800/1000 px: linke und rechte Kante von `#urlInput`/`#batchInput` identisch, Buttons bleiben in der Karte.

@@ -77,11 +77,12 @@ main { flex: 1; overflow-y: auto; padding: 26px 32px 18px; }
 }
 .card:hover { border-color: rgba(255,255,255,.15); }
 .field-label { display: block; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 9px; }
-.url-row { display: flex; gap: 8px; align-items: center; }
+.url-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .url-row input {
-  flex: 1; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  flex: 1 1 160px; min-width: 0; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
   color: var(--text); padding: 12px 14px 12px 40px; font-size: 14px; outline: none;
 }
+.url-row .btn { flex: 0 0 auto; }
 .url-row input:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(34,211,238,.15); }
 .url-row { position: relative; }
 .url-icon { margin-left: 12px; position: absolute; top: 50%; transform: translateY(-50%); pointer-events: none; }
