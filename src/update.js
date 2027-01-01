@@ -21,11 +21,14 @@ function isNewerVersion(latest, current) {
   return compareVersions(latest, current) === 1;
 }
 
-/** Pick the NSIS installer asset from a release's assets (prefer "Setup"). */
-function pickInstallerAsset(assets) {
+/** Pick a build asset from a release. Portable installs prefer the
+ * "Portable" .exe (self-replacing update); installed builds prefer the
+ * NSIS "Setup" .exe. Falls back to any other .exe, otherwise null. */
+function pickInstallerAsset(assets, preferPortable = false) {
   if (!Array.isArray(assets)) return null;
   const exes = assets.filter(a => a && /\.exe$/i.test(a.name || '') && a.browser_download_url);
   if (!exes.length) return null;
+  if (preferPortable) return exes.find(a => /portable/i.test(a.name)) || exes[0] || null;
   return exes.find(a => /setup/i.test(a.name)) || exes[0] || null;
 }
 

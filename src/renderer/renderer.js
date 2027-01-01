@@ -14,7 +14,7 @@ const state = {
   playlistSelected: new Set(), // entry ids
   jobs: [],
   history: [],
-  update: { checked: false, available: false, latestVersion: null, downloadedPath: null, downloading: false, notified: false, error: null },
+  update: { checked: false, available: false, latestVersion: null, downloadedPath: null, downloading: false, notified: false, error: null, portable: false },
   previewLoading: false,
 };
 
@@ -633,7 +633,7 @@ function renderUpdate() {
   const st = $('#updateStatus');
   if (u.error) { st.hidden = false; st.textContent = `Update-Prüfung fehlgeschlagen: ${u.error}`; }
   else if (u.downloading) { st.hidden = false; st.textContent = `Update v${u.latestVersion} wird heruntergeladen …`; }
-  else if (u.available && u.downloadedPath) { st.hidden = false; st.textContent = `Update v${u.latestVersion} heruntergeladen – bereit zur Installation.`; }
+  else if (u.available && u.downloadedPath) { st.hidden = false; st.textContent = u.portable ? `Portable-Update v${u.latestVersion} heruntergeladen – wird nach dem Neustart ersetzt.` : `Update v${u.latestVersion} heruntergeladen – bereit zur Installation.`; }
   else if (u.available) { st.hidden = false; st.textContent = `Neue Version v${u.latestVersion} ist verfügbar.`; }
   else if (u.checked) { st.hidden = true; st.textContent = ''; }
 }
@@ -643,6 +643,7 @@ async function checkUpdate(manual = false) {
     const info = await window.neon.checkUpdate();
     state.update.currentVersion = info.currentVersion;
     state.update.latestVersion = info.latestVersion;
+    state.update.portable = !!info.portable;
     state.update.available = !!info.available;
     state.update.checked = true;
     state.update.error = null;
@@ -657,6 +658,7 @@ async function checkUpdate(manual = false) {
 window.neon.on('update:available', (info) => {
   state.update.currentVersion = info.currentVersion;
   state.update.latestVersion = info.latestVersion;
+  state.update.portable = !!info.portable;
   state.update.available = !!info.available;
   state.update.checked = true;
   state.update.error = null;
@@ -667,7 +669,7 @@ window.neon.on('update:progress', (p) => {
   $('#updateProgressTrack').hidden = false;
   $('#updateProgressFill').style.width = `${p.percent}%`;
   $('#updateProgressText').hidden = false;
-  $('#updateProgressText').textContent = `Installer wird heruntergeladen … ${p.percent}%`;
+  $('#updateProgressText').textContent = `${state.update.portable ? 'Portable-Update' : 'Installer'} wird heruntergeladen … ${p.percent}%`; 
 });
 $('#btnCheckUpdate').addEventListener('click', () => checkUpdate(true));
 $('#btnInstallUpdate').addEventListener('click', async () => {
@@ -679,7 +681,7 @@ $('#btnInstallUpdate').addEventListener('click', async () => {
       u.downloadedPath = await window.neon.downloadUpdate();
       u.downloading = false;
       $('#updateProgressTrack').hidden = true; $('#updateProgressText').hidden = true;
-      toast('Update heruntergeladen – Installation startet jetzt.', 'success');
+      toast(u.portable ? 'Portable-Update heruntergeladen – Neustart startet jetzt.' : 'Update heruntergeladen – Installation startet jetzt.', 'success');
     }
     await window.neon.installUpdate(u.downloadedPath);
   } catch (err) {

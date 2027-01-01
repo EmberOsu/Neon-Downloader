@@ -235,12 +235,18 @@ function fetchJson(url, redirects = 0) {
   });
 }
 
+// electron-builder's portable target sets PORTABLE_EXECUTABLE_DIR (and
+// PORTABLE_EXECUTABLE_FILE) while the app runs. Installed builds do not.
+function isPortable() {
+  return Boolean(process.env.PORTABLE_EXECUTABLE_DIR || process.env.PORTABLE_EXECUTABLE_FILE);
+}
+
 async function checkForUpdate() {
   const release = await fetchJson(LATEST_RELEASE_URL);
   const latestVersion = String(release.tag_name || '').replace(/^v/i, '');
-  const asset = pickInstallerAsset(release.assets);
+  const asset = pickInstallerAsset(release.assets, isPortable());
   const available = isNewerVersion(latestVersion, app.getVersion()) && !!asset;
-  const info = { currentVersion: app.getVersion(), latestVersion, available, assetName: asset?.name || null, assetSize: asset?.size || null, releaseUrl: release.html_url || null, publishedAt: release.published_at || null };
+  const info = { currentVersion: app.getVersion(), latestVersion, available, portable: isPortable(), assetName: asset?.name || null, assetSize: asset?.size || null, releaseUrl: release.html_url || null, publishedAt: release.published_at || null };
   pendingUpdate = available ? { ...info, downloadUrl: asset.browser_download_url } : null;
   return info;
 }
@@ -351,9 +357,46 @@ function registerIpc() {
     fs.renameSync(tmp, dest); // only complete installers reach the final name
     return dest;
   });
+// Portable update: replace the running EXE with the downloaded portable
+// build after this process exits, then relaunch it. A detached PowerShell
+// helper does the swap, because the EXE file is locked while running.
+function installPortableUpdate(filePath) {
+  const targetPath = process.execPath;
+  const scriptPath = path.join(path.dirname(filePath), 'portable-update.ps1');
+  const psQuote = (v) => `'${String(v).replace(/'/g, "''")}'`;
+  const script = [
+    "$ErrorActionPreference = 'SilentlyContinue'",
+    `$TargetPath = ${psQuote(targetPath)}`,
+    `$NewPath = ${psQuote(path.resolve(filePath))}`,
+    `$SourcePid = ${process.pid}`,
+    '# Wait until the running app exits (its EXE file is locked while it runs).',
+    '$deadline = (Get-Date).AddSeconds(60)',
+    'while ((Get-Date) -lt $deadline) {',
+    '  if (-not (Get-Process -Id $SourcePid -ErrorAction SilentlyContinue)) { break }',
+    '  Start-Sleep -Milliseconds 500',
+    '}',
+    '$copied = $false',
+    'for ($i = 0; $i -lt 5 -and -not $copied; $i++) {',
+    '  try { Copy-Item -LiteralPath $NewPath -Destination $TargetPath -Force; $copied = $true }',
+    '  catch { Start-Sleep -Seconds 1 }',
+    '}',
+    'Start-Process -FilePath $TargetPath',
+    'Start-Sleep -Seconds 2',
+    'Remove-Item -LiteralPath $NewPath -Force -ErrorAction SilentlyContinue',
+    'Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue',
+    '',
+  ].join('\n');
+  fs.writeFileSync(scriptPath, script, 'utf8');
+  const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath], { detached: true, stdio: 'ignore' });
+  child.unref();
+  setTimeout(() => app.quit(), 600); // helper swaps the EXE after exit, then relaunches
+  return true;
+}
+
   ipcMain.handle('update:install', (_e, filePath) => {
     const updatesDir = path.resolve(path.join(app.getPath('userData'), 'updates'));
-    if (typeof filePath !== 'string' || !fs.existsSync(filePath) || path.resolve(filePath).indexOf(updatesDir + path.sep) !== 0) throw new Error('Installer-Datei ungültig.');
+    if (typeof filePath !== 'string' || !fs.existsSync(filePath) || path.resolve(filePath).indexOf(updatesDir + path.sep) !== 0) throw new Error('Update-Datei ungültig.');
+    if (isPortable()) return installPortableUpdate(filePath);
     const child = spawn(filePath, ['/S'], { detached: true, stdio: 'ignore' });
     child.unref();
     setTimeout(() => app.quit(), 600); // installer takes over and replaces this version

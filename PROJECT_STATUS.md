@@ -1,6 +1,6 @@
 # PROJECT_STATUS – Neon Downloader
 
-- **Version:** 1.4.5
+- **Version:** 1.4.6
 - **Stand:** 2027-01-01 – Release 1.4.5 (Setup + Portable), Icon-Fix und Verlauf-Layout-Fixes enthalten
 - **Stack:** Electron 45, yt-dlp (Binary, Auto-Download), ffmpeg-static, Vanilla JS/CSS
 
@@ -134,3 +134,11 @@
 - Fix: Eigenes Icon im gepackten Build – `assets/` per `asarUnpack` aus dem ASAR entpackt, `assetPath()` für Fenster/Tray, Icon per `rcedit` in die EXE eingebettet (auch Installer/Portable).
 - Fix: Verlauf-Layout bei langen Namen – Pfad-Chip als Block mit Ellipsis (statt inline-block), Lieblingsformate als unbrechbare Chips; Grid-Spalte `minmax(0, 1fr)` + `min-width: 0` auf Karten, damit schmale Fenster nicht mehr überlaufen (auch Warteschlange).
 - Version auf 1.4.5 angehoben. Tests: 35/35, `npm run check` OK.
+
+## Änderung 2027-01-01: Portable-Updates bleiben portable
+
+- Portable-Erkennung über `PORTABLE_EXECUTABLE_DIR`/`PORTABLE_EXECUTABLE_FILE` (electron-builder setzt sie nur bei Portable-Launches).
+- `pickInstallerAsset(assets, preferPortable)` wählt bei Portable das Portable-Asset, sonst wie bisher das Setup (Fallback: erste `.exe`).
+- Portable-Installation: detached PowerShell-Helper wartet auf das Beenden des laufenden Prozesses, ersetzt `process.execPath` durch das heruntergeladene Portable-Build (mit Retries) und startet neu; bei scheiterndem Kopieren startet die alte Version wieder. Download/Helper räumen sich danach selbst auf.
+- Update-UI zeigt bei Portable „Portable-Update …“ statt Installer-Texte.
+- Tests: neuer Fall `preferPortable` (36/36 grün). Helper-Logik per Sandbox-Test verifiziert (Ersetzung + Cleanup).
