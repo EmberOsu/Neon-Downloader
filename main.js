@@ -8,6 +8,13 @@ const { DownloadEngine } = require('./src/main/engine');
 const { AUDIO_FORMATS, VIDEO_FORMATS, parseUrlList, parseDeepLinkUrl, DEFAULT_OUTPUT_TEMPLATE, DEFAULT_PLAYLIST_OUTPUT_TEMPLATE } = require('./src/downloader');
 const { LATEST_RELEASE_URL, isNewerVersion, pickInstallerAsset } = require('./src/update');
 
+// Assets are unpacked from app.asar (build.asarUnpack) so native APIs that
+// read files from disk (window/Tray icons) find real files, not archive paths.
+function assetPath(name) {
+  const p = path.join(__dirname, 'assets', name);
+  return p.includes('app.asar') ? p.replace('app.asar', 'app.asar.unpacked') : p;
+}
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 
@@ -163,7 +170,7 @@ function syncTray() {
   const want = !!(s.minimizeToTray || s.startMinimized);
   if (want && !tray) {
     try {
-      tray = new Tray(path.join(__dirname, 'assets', 'icon.png'));
+      tray = new Tray(assetPath('icon.png'));
       tray.setToolTip('Neon Downloader');
       tray.setContextMenu(Menu.buildFromTemplate([
         { label: 'Anzeigen', click: showWindow },
@@ -180,7 +187,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 840, minWidth: 960, minHeight: 640,
     frame: false, backgroundColor: '#0b0e14', title: 'Neon Downloader', show: !startMinimized,
-    icon: path.join(__dirname, 'assets', 'icon.png'),
+    icon: assetPath('icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.on('close', (e) => {

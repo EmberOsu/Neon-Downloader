@@ -42,6 +42,9 @@
       "assets/**/*",
       "package.json"
     ],
+    "asarUnpack": [
+      "assets/**/*"
+    ],
     "extraResources": [
       {
         "from": "bin/yt-dlp.exe",
