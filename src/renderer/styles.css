@@ -76,7 +76,7 @@ main { flex: 1; overflow-y: auto; padding: 26px 32px 18px; }
   transition: border-color .2s ease;
 }
 .card:hover { border-color: rgba(255,255,255,.15); }
-.field-label { display: block; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 9px; }
+.field-label { display: block; font-size: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 9px; }
 .url-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .url-row input {
   flex: 1 1 160px; min-width: 0; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
@@ -273,7 +273,7 @@ code { background: var(--bg-2); border: 1px solid var(--border); padding: 7px 10
 
 /* ---------- Batch ---------- */
 .batch-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.batch-head h3 { font-size: 12px; letter-spacing: .08em; margin: 0; }
+.batch-head h3 { margin: 0; }
 #batchInput {
   width: 100%; box-sizing: border-box; margin-top: 12px; resize: vertical; min-height: 92px;
   background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm);

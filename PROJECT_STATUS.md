@@ -154,3 +154,8 @@
 - `.batch-head h3` erbt die generische `h3`-Regel (14 px, `.04em`) statt des URL-Labels (12 px, `.08em`).
 - Fix in `styles.css`: `.batch-head h3 { font-size: 12px; letter-spacing: .08em; margin: 0; }` – per Playwright gemessen: beide Überschriften identisch (12 px / 700 / 0,96 px / uppercase / gleiche Farbe).
 - Lokal gebaut + Installation synchronisiert. Kein Release – Sammelrelease beim nächsten großen Patch.
+
+## Korrektur 2027-01-01: „URL“-Schrift auf die größere Größe
+
+- Richtige Ausrichtung: `.field-label` (URL) von 12 px/`.08em` auf 14 px/`.04em` angehoben – exakt wie die `h3`-Überschrift „Mehrere URLs auf einmal“. Die vorherige Angleichung der Batch-Überschrift an 12 px wurde zurückgenommen (`.batch-head h3` nur noch `margin: 0`).
+- Per Playwright gemessen: beide Überschriften identisch (14 px / 700 / 0,56 px / uppercase / gleiche Farbe). Lokal gebaut + Installation synchronisiert, noch kein Release.
